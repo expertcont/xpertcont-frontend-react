@@ -1,7 +1,7 @@
 import React from 'react';
 import { useEffect, useState, useMemo, useCallback } from "react"
 import { Box, Button, useMediaQuery, Dialog, DialogTitle, IconButton } from "@mui/material";
-import { useNavigate,useParams } from "react-router-dom";
+import { useNavigate,useParams,useSearchParams } from "react-router-dom";
 import DeleteIcon from '@mui/icons-material/Delete';
 import AutoDeleteIcon from '@mui/icons-material/AutoDelete';
 //import createPdfTicket from './AdminVentaPdf';
@@ -116,6 +116,11 @@ const exportButtonSx = {
 };
 
 export default function AdminStockList() {
+  const [filtrosEnlace] = useSearchParams();
+  const periodoEnlace = filtrosEnlace.get('periodo');
+  const corteEnlace = filtrosEnlace.get('corte');
+  const diaEnlace = filtrosEnlace.get('dia') || '*';
+  const tipoEnlace = filtrosEnlace.get('tipo');
   ensureAdminVentaTableTheme();
 
   //Control de useffect en retroceso de formularios
@@ -138,7 +143,7 @@ export default function AdminStockList() {
   const [registrosdet,setRegistrosdet] = useState([]);
   const [navegadorMovil, setNavegadorMovil] = useState(false);
   const [valorBusqueda, setValorBusqueda] = useState(""); //txt: rico filtrado
-  const [filtroMovimiento, setFiltroMovimiento] = useState('');
+  const [filtroMovimiento, setFiltroMovimiento] = useState(filtrosMovimiento.some(({ value }) => value === tipoEnlace) ? tipoEnlace : '');
   const [valorVista, setValorVista] = useState("ventas");
   const [id_libro, setValorLibro] = useState("014");
   const [permisosComando, setPermisosComando] = useState([]); //MenuComandos
@@ -155,7 +160,7 @@ export default function AdminStockList() {
   const [valorComprobante, setValorComprobante] = useState("");
 
   const [datosPopUp,setDatosPopUp] = useState([]);
-  let [diaSel, setDiaSel] = useState("*");
+  let [diaSel, setDiaSel] = useState(diaEnlace);
 
   const handlePeriodoSelect = (periodo) => {
     if (!periodo_select.some((item) => item.periodo === periodo)) return;
@@ -455,10 +460,11 @@ export default function AdminStockList() {
   const movimientosBuscados = useMemo(() => {
     const busqueda = valorBusqueda.trim().toLowerCase();
     return registrosdet.filter((movimiento) =>
-      [movimiento.r_razon_social, movimiento.r_documento_id, movimiento.comprobante]
+      (!corteEnlace || periodo_trabajo !== periodoEnlace || diaSel !== diaEnlace || movimiento.fecha_emision?.slice(0, 10) <= corteEnlace)
+      && [movimiento.r_razon_social, movimiento.r_documento_id, movimiento.comprobante]
         .some((valor) => String(valor ?? '').toLowerCase().includes(busqueda))
     );
-  }, [registrosdet, valorBusqueda]);
+  }, [registrosdet, valorBusqueda, corteEnlace, periodo_trabajo, periodoEnlace, diaSel, diaEnlace]);
 
   const conteosFiltros = useMemo(() => {
     const conteos = new Map([['', movimientosBuscados.length]]);
@@ -601,10 +607,10 @@ export default function AdminStockList() {
   ];
 
   const inicializarPantalla = async () => {
-    const historialPeriodo = sessionStorage.getItem("periodo_trabajo") || params.periodo;
+    const historialPeriodo = periodoEnlace || sessionStorage.getItem("periodo_trabajo") || params.periodo;
     const periodo = await cargaPeriodosAnfitrion(historialPeriodo);
 
-    const historialContabilidad = sessionStorage.getItem("contabilidad_trabajo") || params.documento_id;
+    const historialContabilidad = (periodoEnlace && params.documento_id) || sessionStorage.getItem("contabilidad_trabajo") || params.documento_id;
 
     const historialNombre = sessionStorage.getItem("contabilidad_nombre");
 
@@ -1233,7 +1239,9 @@ const abrirResumenProductos = () => {
         />
 
         <Box sx={{ width: '100%', minWidth: 0, overflowX: 'auto' }}>
-          <DaySelector period={periodo_trabajo} onDaySelect={handleDayFilter} />
+          <DaySelector period={periodo_trabajo} onDaySelect={handleDayFilter}
+            defaultToAll={Boolean(periodoEnlace)}
+            initialDay={diaEnlace === '*' ? '' : String(Number(diaEnlace))} />
         </Box>
 
         <TarjetasFiltroMovimiento

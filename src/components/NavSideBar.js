@@ -1111,6 +1111,15 @@ export default function NavSideBar(props) {
             <Collapse in={openStocks} timeout="auto" unmountOnExit>
               <List component="div" disablePadding>
                 <SubMenuItem
+                  icon={<InsertChartIcon />}
+                  label="Resumen"
+                  isActive={selectedButton === 'icono10-0'}
+                  onClick={() => {
+                    navigate(`/ad_stockresumen/${props.idAnfitrion}/${props.idInvitado}`);
+                    handleClick('icono10-0');
+                  }}
+                />
+                <SubMenuItem
                   icon={<QrCodeIcon />}
                   label="Movimientos"
                   isActive={selectedButton === 'icono10-1'}

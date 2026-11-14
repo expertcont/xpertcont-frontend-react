@@ -11,12 +11,25 @@ import palette from '../../../../theme/palette';
 
 const estilosTablaCompacta = {
   ...ventaDesktopTableStyles,
+  headCells: {
+    style: {
+      ...ventaDesktopTableStyles.headCells.style,
+      fontSize: '12px',
+      fontWeight: 600,
+      textTransform: 'none',
+    },
+  },
   rows: {
     ...ventaDesktopTableStyles.rows,
     style: { ...ventaDesktopTableStyles.rows.style, minHeight: '42px' },
   },
   cells: {
-    style: { ...ventaDesktopTableStyles.cells.style, paddingTop: '2px', paddingBottom: '2px' },
+    style: {
+      ...ventaDesktopTableStyles.cells.style,
+      fontSize: '13px',
+      paddingTop: '2px',
+      paddingBottom: '2px',
+    },
   },
 };
 

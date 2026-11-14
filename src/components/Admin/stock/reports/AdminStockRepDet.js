@@ -10,6 +10,62 @@ import { Layers } from 'lucide-react';
 import AppButton from '../../../ui/AppButton';
 import AdminStockReportLayout from '../common/AdminStockReportLayout';
 
+const nombresColumnas = {
+  emision: 'Emisión',
+  cont_und: 'Unidad',
+  descripcion: 'Descripción',
+  precio_neto: 'Importe',
+  r_moneda: 'Moneda',
+  id_producto: 'Id. producto',
+  r_razon_social: 'Razón social',
+  id_almacen: 'Almacén',
+};
+const columnasNumericas = new Set(['ingreso', 'egreso', 'precio_neto', 'r_tc']);
+const columnasDetalle = getColumnasDet('stocks').map((columna) => {
+  const campo = columna.selector;
+  const configuracion = {
+    ...columna,
+    name: nombresColumnas[campo] ?? columna.name,
+    selector: (row) => row[campo],
+  };
+
+  if (campo === 'cont_und') {
+    return { ...configuracion, width: '84px', compact: false, style: { paddingLeft: '16px' } };
+  }
+
+  if (columnasNumericas.has(campo)) {
+    return {
+      ...configuracion,
+      right: true,
+      compact: campo === 'egreso' ? false : columna.compact,
+      format: campo === 'ingreso' || campo === 'egreso'
+        ? (row) => Number(row[campo]) === 0 ? '' : row[campo]
+        : columna.format,
+      style: { fontVariantNumeric: 'tabular-nums' },
+      sortFunction: (a, b) => Number(a[campo] ?? 0) - Number(b[campo] ?? 0),
+    };
+  }
+
+  if (campo === 'descripcion') {
+    return {
+      ...configuracion,
+      style: {
+        fontWeight: 500,
+        '& > div': {
+          display: '-webkit-box',
+          WebkitBoxOrient: 'vertical',
+          WebkitLineClamp: 2,
+          whiteSpace: 'normal',
+          overflowWrap: 'anywhere',
+          lineHeight: 1.3,
+        },
+      },
+    };
+  }
+
+  return configuracion;
+});
+
 export default function AdminStockRepDet() {
   //Control de useffect en retroceso de formularios
   //verificamos si es pantalla pequeña y arreglamos el grid de fechas
@@ -32,7 +88,6 @@ export default function AdminStockRepDet() {
   const [valorVista, setValorVista] = useState("ventas");
   const {user, isAuthenticated } = useAuth0();
   
-  const [columnas, setColumnas] = useState([]);
 
   const [periodo_trabajo, setPeriodoTrabajo] = useState("");
   const [periodo_select,setPeriodosSelect] = useState([]);
@@ -234,13 +289,6 @@ export default function AdminStockRepDet() {
     const st_periodo_trabajo = sessionStorage.getItem('periodo_trabajo'); //parametro necesario
     const st_contabilidad_trabajo = sessionStorage.getItem('contabilidad_trabajo'); //parametro necesario
 
-    //Secundario despues de seleccion en toggleButton
-    let columnasEspecificas;
-    columnasEspecificas = getColumnasDet('stock');
-
-    // Finalmente seteamos
-    setColumnas(columnasEspecificas);    
-
     //cuando carga x primera vez, sale vacio ... arreglar esto
     cargaRegistro(st_valorVista,periodo_trabajo,contabilidad_trabajo, diaSel); //new cambio
 
@@ -328,11 +376,12 @@ const handleClickTotal = (periodo,id_anfitrion,documento_id,dia) => {
   return (
     <AdminStockReportLayout
       titulo="Detalle de movimientos"
+      compacta
       contadorTexto={`líneas visibles · ${contabilidad_nombre || contabilidad_trabajo}`}
       buscarTexto="Comprobante, producto o RUC"
       busqueda={valorBusqueda}
       onBuscar={(event) => setValorBusqueda(event.target.value)}
-      columnas={columnas}
+      columnas={columnasDetalle}
       registros={registrosVisibles}
       filtros={{
         periodo: periodo_trabajo,

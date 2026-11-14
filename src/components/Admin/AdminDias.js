@@ -21,12 +21,12 @@ const getTodayLimaParts = () => {
   };
 };
 
-const AdminDias = ({ period, onDaySelect, defaultToAll = false }) => {
+const AdminDias = ({ period, onDaySelect, defaultToAll = false, initialDay = '' }) => {
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
 
   const [days, setDays] = useState([]);
-  const [selectedDay, setSelectedDay] = useState("");
+  const [selectedDay, setSelectedDay] = useState(initialDay);
   const onDaySelectRef = useRef(onDaySelect);
 
   useEffect(() => {

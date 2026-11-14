@@ -39,6 +39,7 @@ import AdminProductoFormPrecio from "./components/Admin/producto/AdminProductoFo
 //import { DialogProvider } from "./components/Admin/AdminConfirmDialogProvider";
 import { AdminConfirmDialogProvider } from "./components/Admin/AdminConfirmDialogProvider";
 import AdminStockList from "./components/Admin/stock/list/AdminStockList";
+import AdminStockResumen from "./components/Admin/stock/reports/AdminStockResumen";
 
 import NavSideBar from "./components/NavSideBar";
 import Header from './components/Header'; // Importa el nuevo componente
@@ -239,6 +240,7 @@ function AppLayout(props) {
               <Route path="/ad_correntistahabitual/:id_anfitrion/:id_invitado/:periodo/:documento_id" element={<AdminCorrentistaHabitualList />} />
               <Route path="/ad_ventaresumensunat/:id_anfitrion/:id_invitado/:periodo/:documento_id" element={<AdminVentaResumenSunatList />} />
 
+              <Route path="/ad_stockresumen/:id_anfitrion/:id_invitado" element={<AdminStockResumen />} />
               <Route path="/ad_stockrepkardex/:id_anfitrion/:periodo/:documento_id/:dia/:id_producto/:id_almacen" element={<AdminStockRepKardex />} />
               <Route path="/ad_stockrepinventario/:id_anfitrion/:id_invitado/:periodo/:documento_id" element={<AdminStockRepInventario />} />
               <Route path="/ad_stockrepdet/:id_anfitrion/:id_invitado/:periodo/:documento_id" element={<AdminStockRepDet />} />
