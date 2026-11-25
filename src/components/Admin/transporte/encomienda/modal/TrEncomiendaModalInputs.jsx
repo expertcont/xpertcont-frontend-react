@@ -147,6 +147,7 @@ export function Field({ label, icon, children, labelWidth = "auto", tall = false
       {label && (
         <Typography
           component="span"
+          data-fixed-field-label
           sx={{
             color: palette.muted,
             fontSize: "10px",

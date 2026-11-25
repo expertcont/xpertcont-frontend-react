@@ -37,6 +37,48 @@ const compactSectionSx = {
   p: { xs: 0.35, md: 0.4 },
 };
 
+// Solo presentacion: el foco nativo identifica el bloque, sin interceptar teclas.
+function CaptureSection({ icon, title, editingLabel, slightlyHeavierInputs = false, children }) {
+  return (
+    <Box sx={{
+      mb: 2,
+      borderRadius: palette.radius.listCard,
+      outline: "2px solid transparent",
+      outlineOffset: 0,
+      "& [data-fixed-field-label]": {
+        color: `color-mix(in srgb, #54769B 85%, ${palette.muted})`,
+        fontWeight: 500,
+      },
+      "& [data-fixed-field-label] + div": {
+        borderLeft: `1px solid ${palette.borderSoft}`,
+      },
+      ...(slightlyHeavierInputs ? {
+        "& .MuiInputBase-root input": { fontWeight: 500 },
+      } : {}),
+      "&:last-of-type": { mb: 0 },
+      "&:focus-within": {
+        outlineColor: palette.accent,
+        "& > [data-capture-heading]": { backgroundColor: palette.accentSoft },
+        "& > [data-capture-heading] > [data-capture-status]": { visibility: "visible" },
+      },
+    }}>
+      <Box data-capture-heading sx={{
+        display: "flex", alignItems: "center", justifyContent: "space-between",
+        gap: 0.5, px: 0.5, borderRadius: `${palette.radius.listCard} ${palette.radius.listCard} 0 0`,
+      }}>
+        <SectionHeader icon={icon} title={title} />
+        <Typography data-capture-status sx={{
+          visibility: "hidden", color: palette.text, fontSize: "10px",
+          fontWeight: 700, whiteSpace: "nowrap", flexShrink: 0,
+        }}>
+          {editingLabel}
+        </Typography>
+      </Box>
+      <Box sx={compactSectionSx}>{children}</Box>
+    </Box>
+  );
+}
+
 export default function TrEncomiendaModalSections({
   draft,
   error,
@@ -73,6 +115,7 @@ export default function TrEncomiendaModalSections({
     <Box
       sx={{
         px: { xs: 0.7, md: 0.85 },
+        pt: 0.75,
         pb: 0.75,
         flex: 1,
         minHeight: 0,
@@ -138,8 +181,7 @@ export default function TrEncomiendaModalSections({
         </Typography>
       )}
       <Box sx={soloLectura ? { pointerEvents: "none", opacity: 0.82 } : undefined}>
-      <SectionHeader icon={<UserRound size={15} />} title="1. Remitente" />
-      <Box sx={compactSectionSx}>
+      <CaptureSection icon={<UserRound size={15} />} title="1. Remitente" editingLabel="Editando remitente" slightlyHeavierInputs>
         <Grid container columnSpacing={0.65} rowSpacing={0.35}>
           <Grid item xs={12}>
             <Field label="DNI / RUC" labelWidth={104} controlHeight={40}>
@@ -256,10 +298,9 @@ export default function TrEncomiendaModalSections({
             </>
           )}
         </Grid>
-      </Box>
+      </CaptureSection>
 
-      <SectionHeader icon={<UserRound size={15} />} title="2. Destinatario" />
-      <Box sx={compactSectionSx}>
+      <CaptureSection icon={<UserRound size={15} />} title="2. Destinatario" editingLabel="Editando destinatario" slightlyHeavierInputs>
         <Grid container columnSpacing={0.65} rowSpacing={0.35}>
           <Grid item xs={12}>
             <Field label="DNI" labelWidth={104} controlHeight={40}>
@@ -304,7 +345,14 @@ export default function TrEncomiendaModalSections({
           </Grid>
           <Grid item xs={12}>
             {/* Destino se escoge desde rutas; se conserva id_ruta para guardar la operacion. */}
-            <Field label="Destino" labelWidth={104}>
+            <Box sx={!rutaVisual?.id_ruta ? {
+              "& > div, & > div:focus-within": {
+                borderColor: palette.warning,
+                backgroundColor: palette.warningSoft,
+              },
+              "&& > div > [data-fixed-field-label]": { color: palette.warning },
+            } : undefined}>
+            <Field label="Destino *" labelWidth={104}>
               <RutaField
                 ruta={rutaVisual}
                 onChange={limpiarRuta}
@@ -313,6 +361,12 @@ export default function TrEncomiendaModalSections({
                 nextRef={refs.destinatarioEntregaRef}
               />
             </Field>
+            {!rutaVisual?.id_ruta && (
+              <Typography sx={{ color: palette.warning, fontSize: "11px", px: 0.9, pt: 0.25 }}>
+                Obligatorio: escoge el destino.
+              </Typography>
+            )}
+            </Box>
           </Grid>
           <Grid item xs={12}>
             <Field label="" labelWidth={0}>
@@ -366,10 +420,9 @@ export default function TrEncomiendaModalSections({
             </>
           )}
         </Grid>
-      </Box>
+      </CaptureSection>
 
-      <SectionHeader icon={<Package size={15} />} title="3. Encomienda" />
-      <Box sx={compactSectionSx}>
+      <CaptureSection icon={<Package size={15} />} title="3. Encomienda" editingLabel="Editando encomienda">
         <Grid container columnSpacing={0.65} rowSpacing={0.35}>
           <Grid item xs={12}>
             <Field label="DESC" labelWidth={32} controlHeight={40}>
@@ -469,7 +522,7 @@ export default function TrEncomiendaModalSections({
             </Field>
           </Grid>
         </Grid>
-      </Box>
+      </CaptureSection>
 
       {error && (
         <Typography sx={{ color: palette.danger, fontSize: "12px", mt: 0.85 }}>

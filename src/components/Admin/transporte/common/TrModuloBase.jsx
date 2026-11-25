@@ -1,3 +1,4 @@
+import { ejecutarFlujoSunat } from "../../../../utils/sunatPendiente";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import DataTable from "react-data-table-component";
@@ -1193,10 +1194,10 @@ export default function TrModuloBase({
     }
 
     const result = await confirmDialog({
-      title: "Enviar encomienda a SUNAT?",
+      title: String(operacion.cdr_pendiente) === "1" ? "Envío por confirmar" : "Enviar encomienda a SUNAT?",
       message: textoOperacionConfirmacion(operacion),
       icon: "warning",
-      confirmText: "ENVIAR",
+      confirmText: String(operacion.cdr_pendiente) === "1" ? "CONSULTAR ESTADO" : "ENVIAR",
       cancelText: "CANCELAR",
     });
 
@@ -1205,6 +1206,7 @@ export default function TrModuloBase({
     }
 
     try {
+      const solicitar = async (accion) => {
       const response = await fetch(`${back_host}/mve_transventa/cpe`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1219,11 +1221,18 @@ export default function TrModuloBase({
           r_numero: operacion.r_numero,
           elemento: operacion.elemento || 1,
           ctrl_mod_us: params.id_invitado,
+          accion_cdr: accion,
         }),
       });
-      const dataResponse = await response.json();
+      return { ok: response.ok, data: await response.json() };
+      };
+      const { ok, data: dataResponse } = await ejecutarFlujoSunat({
+        solicitar, confirmar: confirmDialog, comprobante: textoOperacionConfirmacion(operacion),
+        accionInicial: String(operacion.cdr_pendiente) === "1" ? "CONSULTAR" : "ENVIAR",
+      });
+      setUpdateTrigger(Date.now());
 
-      if (!response.ok || dataResponse.success === false) {
+      if (dataResponse.nivel !== "PENDIENTE" && (!ok || dataResponse.success === false)) {
         throw new Error(
           dataResponse.mensaje_usuario ||
           dataResponse.respuesta_sunat_descripcion ||

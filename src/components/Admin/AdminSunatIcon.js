@@ -1,6 +1,7 @@
 // src/components/SunatIcon.jsx
-import { useState } from "react";
+import { useRef, useState } from "react";
 import axios from "axios";
+import { ejecutarFlujoSunat } from "../../utils/sunatPendiente";
 import { useDialog } from "./AdminConfirmDialogProvider";
 import { Dialog, DialogTitle, Button, useMediaQuery, TextField, Box, Typography, SvgIcon } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
@@ -176,6 +177,8 @@ const AdminSunatIcon = ({
   onRefresh,              // ✅ función opcional para refrescar al cerrar el modal
   descargasHost = "http://74.208.184.113:8080", // opcional, por si cambia el host
 }) => {
+  const enviandoRef = useRef(false);
+  const esTransporte = cpeEndpoint === "/mve_transventa/cpe";
   const [showModal, setShowModal] = useState(false);
   const [rutaXml, setRutaXml] = useState("");
   const [rutaCdr, setRutaCdr] = useState("");
@@ -254,12 +257,14 @@ const AdminSunatIcon = ({
     await confirmDialog({
       title: errorSunat.titulo || tituloFallback,
       message: `${comprobante}\n${errorSunat.mensaje}${detalle}`,
-      icon: "error",
+      icon: (errorOrData?.nivel || errorOrData?.response?.data?.nivel) === "PENDIENTE" ? "info" : "error",
       confirmText: "ACEPTAR",
     });
   };
 
   const handleSunat = async () => {
+    if (enviandoRef.current) return;
+    enviandoRef.current = true;
     try {
       //kEY PARA PROCESAMIENTO SUNAT
       //const [COD, SERIE, NUMERO] = (comprobante_key || "").split("-");
@@ -287,7 +292,7 @@ const AdminSunatIcon = ({
         return;
       }
 
-      if (firmaValor) {
+      if ((firmaValor || (esTransporte && cdr_nivel === "ACEPTADO")) && !(esTransporte && String(cdr_pendiente) === "1")) {
         const baseUrl = `${descargasHost}/descargas/${documentoId}`;
         setRutaXml(`${baseUrl}/${documentoId}-${COD0}-${SERIE0}-${NUMERO0}.xml`);
         setRutaCdr(`${baseUrl}/R-${documentoId}-${COD0}-${SERIE0}-${NUMERO0}.xml`);
@@ -310,6 +315,8 @@ const AdminSunatIcon = ({
 
     } catch (error) {
       await mostrarErrorSunat(error, "Error en procesamiento Interno");
+    } finally {
+      enviandoRef.current = false;
     }
 
   };
@@ -322,17 +329,18 @@ const AdminSunatIcon = ({
 
       // Confirmacion antes de enviar
       const result = await confirmDialog({
-        title: "Enviar a SUNAT?",
+        title: esTransporte && String(cdr_pendiente) === "1" ? "Envío por confirmar" : "Enviar a SUNAT?",
         message: `${comprobante}`,
         icon: "success",
-        confirmText: "ENVIAR",
+        confirmText: esTransporte && String(cdr_pendiente) === "1" ? "CONSULTAR ESTADO" : "ENVIAR",
         cancelText: "CANCELAR",
       });
 
       if (!result.isConfirmed) return;
 
       try {
-        const response = await axios.post(`${backHost}${cpeEndpoint}`, {
+        const solicitar = async (accion) => {
+          const response = await axios.post(`${backHost}${cpeEndpoint}`, {
           p_periodo: periodoTrabajo,
           p_id_usuario: idAnfitrion,
           p_documento_id: contabilidadTrabajo,
@@ -341,9 +349,17 @@ const AdminSunatIcon = ({
           p_r_numero: NUMERO,
           p_elemento: elemento,
           ...cpeRequestExtra,
-        });
+          ...(esTransporte ? { accion_cdr: accion } : {}),
+        }, esTransporte ? { validateStatus: () => true } : {});
+          return { ok: response.status >= 200 && response.status < 300, data: response.data };
+        };
+        const response = esTransporte ? await ejecutarFlujoSunat({
+          solicitar, confirmar: confirmDialog, comprobante,
+          accionInicial: String(cdr_pendiente) === "1" ? "CONSULTAR" : "ENVIAR",
+        }) : await solicitar("ENVIAR");
+        if (esTransporte && onRefresh) onRefresh();
 
-        if (response.data?.codigo_hash) {
+        if (esTransporte ? response.data?.nivel === "ACEPTADO" : response.data?.codigo_hash) {
           setRutaXml(response.data.ruta_xml);
           setRutaCdr(response.data.ruta_cdr);
           setModalResumenRdi(false);
@@ -412,7 +428,8 @@ const AdminSunatIcon = ({
       }
   };
   const handleOpenLink = async (url) => {
-    if (cdr_pendiente === '1') {
+    if (!url) return;
+    if (!esTransporte && cdr_pendiente === '1') {
       // Si el CDR está pendiente, intentar reprocesar
       if (url.includes('R-')) {
         //console.log('Sí contiene R-');
