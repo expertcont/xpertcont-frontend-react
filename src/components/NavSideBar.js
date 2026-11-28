@@ -23,6 +23,7 @@ import AccountTreeIcon from '@mui/icons-material/AccountTree';
 import DashboardCustomizeIcon from '@mui/icons-material/DashboardCustomize';
 import AccountBalanceWalletIcon from '@mui/icons-material/AccountBalanceWallet';
 import ReceiptLongIcon from '@mui/icons-material/ReceiptLong';
+import { Files } from 'lucide-react';
 
 import QrCodeIcon from '@mui/icons-material/QrCode';
 import HolidayVillageIcon from '@mui/icons-material/HolidayVillage';
@@ -808,7 +809,7 @@ export default function NavSideBar(props) {
 
         {accesoAdmin && esRubroComercial && (
           <MenuItem
-            icon={<ReceiptLongIcon />}
+            icon={<Files size={24} />}
             label="Guías de remisión"
             isActive={selectedButton === 'guias-comercial'}
             onClick={() => {

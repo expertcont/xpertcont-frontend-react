@@ -53,7 +53,7 @@ function CaptureSection({ icon, title, editingLabel, slightlyHeavierInputs = fal
         borderLeft: `1px solid ${palette.borderSoft}`,
       },
       ...(slightlyHeavierInputs ? {
-        "& .MuiInputBase-root input": { fontWeight: 500 },
+        "& .MuiInputBase-root input": { fontWeight: 600, fontSize: "max(13px, 1em)" },
       } : {}),
       "&:last-of-type": { mb: 0 },
       "&:focus-within": {
@@ -490,8 +490,8 @@ export default function TrEncomiendaModalSections({
               />
             </Field>
           </Grid>
-          <Grid item xs={6}>
-            <Field label="" labelWidth={0}>
+          <Grid item xs={6} sx={{ "& .MuiInputBase-root input": { fontSize: "13px", fontWeight: 600, textAlign: "center" } }}>
+            <Field label="" labelWidth={0} controlHeight={34}>
               {/* Placa admite escritura manual; + o camion abren el catalogo mve_transplaca. */}
               <PlacaField
                 value={draft.placa}
@@ -502,7 +502,7 @@ export default function TrEncomiendaModalSections({
               />
             </Field>
           </Grid>
-          <Grid item xs={6}>
+          <Grid item xs={6} sx={{ "& .MuiInputBase-root input": { fontSize: "13px", fontWeight: 600, textAlign: "center" } }}>
             <Field icon={(
               <Box sx={{ display: "flex", alignItems: "center", gap: 0.25 }}>
                 <UserRound size={15} />
@@ -510,7 +510,7 @@ export default function TrEncomiendaModalSections({
                   S/
                 </Typography>
               </Box>
-            )} label="" labelWidth={0}>
+            )} label="" labelWidth={0} controlHeight={34}>
               <MoneyStepper
                 value={draft.precio_chofer}
                 onChange={(value) => updateDraft("precio_chofer", value)}

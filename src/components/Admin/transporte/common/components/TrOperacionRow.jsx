@@ -844,9 +844,10 @@ function TrOperacionRow({
             <Box sx={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 0.85, minWidth: 0, flex: "1 1 360px" }}>
               <Box sx={{ minWidth: 0, flex: "1 1 180px" }}>
                 <PersonaOperacionLine
-                  icon={<User size={13} style={{ flexShrink: 0, color: palette.accent }} />}
+                  icon={<User size={13} style={{ flexShrink: 0, color: esPorCobrar ? palette.porCobrar : palette.accent }} />}
                   label={row.clienteLabel}
                   documento={row.cliente_documento || row.cliente_documento_id}
+                  color={esPorCobrar ? palette.porCobrar : palette.muted}
                   recortarNombre
                 />
               </Box>
@@ -964,9 +965,10 @@ function TrOperacionRow({
         {esEncomienda ? (
           <>
             <PersonaOperacionLine
-              icon={<User size={13} style={{ flexShrink: 0, color: palette.accent }} />}
+              icon={<User size={13} style={{ flexShrink: 0, color: esPorCobrar ? palette.porCobrar : palette.accent }} />}
               label={row.clienteLabel}
               documento={row.cliente_documento || row.cliente_documento_id}
+              color={esPorCobrar ? palette.porCobrar : palette.muted}
             />
             {row.destinatario ? (
               <Box sx={{ minWidth: 0, justifySelf: { xs: "start", md: "end" }, maxWidth: "100%" }}>
@@ -984,9 +986,10 @@ function TrOperacionRow({
         ) : (
           <Box sx={{ display: "grid", gap: 0.45, minWidth: 0, width: { xs: "100%", sm: "auto" } }}>
             <PersonaOperacionLine
-              icon={<User size={13} style={{ flexShrink: 0, color: palette.accent }} />}
+              icon={<User size={13} style={{ flexShrink: 0, color: row.tipo_operacion === "E" && esPorCobrar ? palette.porCobrar : palette.accent }} />}
               label={row.clienteLabel}
               documento={row.cliente_documento || row.cliente_documento_id}
+              color={row.tipo_operacion === "E" && esPorCobrar ? palette.porCobrar : palette.muted}
             />
             {row.tipo_operacion === "E" && row.destinatario && (
               <PersonaOperacionLine
