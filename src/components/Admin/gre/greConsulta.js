@@ -24,7 +24,9 @@ export const rutaGreComercial = (idAnfitrion, idInvitado, documentoId) => ["come
 export async function apiGre(backHost, segments, { signal, method = "GET", body, query } = {}) {
   const url = `${backHost}/${segments.map(encodeURIComponent).join("/")}${query ? `?${new URLSearchParams(query)}` : ""}`;
   const response = await fetch(url, { signal, method, ...(body ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}) });
-  const data = await response.json();
+  let data;
+  try { data = await response.json(); }
+  catch { throw new Error(response.status === 404 ? 'Esta operación no está disponible en el servidor. Verifica que el backend comercial esté actualizado.' : 'El servidor no devolvió una respuesta válida. Vuelve a intentar la consulta.'); }
   if (!response.ok) throw new Error(data.message || "No se pudo procesar la guía comercial.");
   return data;
 }

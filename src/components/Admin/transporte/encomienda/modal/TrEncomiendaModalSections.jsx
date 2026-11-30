@@ -474,6 +474,7 @@ export default function TrEncomiendaModalSections({
                 nextRef={refs.contraRef}
                 minuteStep={5}
                 label="Llegada"
+                alignValueLeft
               />
             </Field>
           </Grid>
@@ -490,7 +491,11 @@ export default function TrEncomiendaModalSections({
               />
             </Field>
           </Grid>
-          <Grid item xs={6} sx={{ "& .MuiInputBase-root input": { fontSize: "13px", fontWeight: 600, textAlign: "center" } }}>
+          <Grid item xs={6} sx={{
+            position: "relative",
+            "& .MuiInputBase-root": { position: "absolute", left: (theme) => `calc(48px + ${theme.spacing(0.65)})`, right: 8, top: 0, bottom: 0, width: "auto" },
+            "& .MuiInputBase-root input": { fontSize: { xs: "18px", md: "16px" }, fontWeight: 600, textAlign: "left" },
+          }}>
             <Field label="" labelWidth={0} controlHeight={34}>
               {/* Placa admite escritura manual; + o camion abren el catalogo mve_transplaca. */}
               <PlacaField

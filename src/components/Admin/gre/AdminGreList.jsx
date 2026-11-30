@@ -109,7 +109,7 @@ export default function AdminGreList({ panoramicMode = false }) {
         <Box sx={{ display: "flex", flexWrap: "wrap", gap: { xs: 0.7, md: 2 }, mt: 0.6, color: palette.muted }}>
           <Typography sx={{ fontSize: 12, display: "flex", alignItems: "center", gap: 0.5 }}><Calendar size={13} /> Emisión: {fechaGre(row.fecha_emision)}</Typography>
           <Typography sx={{ fontSize: 12 }}>Traslado: {fechaGre(row.fecha_traslado)}</Typography>
-          <Typography sx={{ fontSize: 12 }}>{row.origen === "COMPRAS" ? "Compra de proveedores" : row.origen === "VENTAS" ? `Venta: ${row.ref_venta}` : "Otra guía"}</Typography>
+          <Typography sx={{ fontSize: 12 }}>{row.origen === "COMPRAS" ? "Compra de proveedores" : row.origen === "VENTAS" ? `Venta: ${row.ref_venta}` : row.origen === "COMERCIAL" ? `Guía comercial adicional · Motivo: ${row.guia_motivo_id}` : "Otra guía"}</Typography>
         </Box>
         {row.glosa && <Typography sx={{ fontSize: 12, color: palette.muted, mt: 0.5, overflowWrap: "anywhere" }}>{row.glosa}</Typography>}
       </Box>
@@ -120,12 +120,12 @@ export default function AdminGreList({ panoramicMode = false }) {
   return (
     <Box sx={{ p: { xs: 1, md: panoramicMode ? 1.5 : 4 }, minHeight: "100%" }}>
       <Box sx={{ maxWidth: panoramicMode ? "100%" : 1440, mx: "auto", display: "grid", gap: 1.4 }}>
-        <TrHeader titulo="Control de guías de remisión" contador={filtradas.length} contadorTexto="guías registradas" buscarTexto="Buscar guía, destinatario o venta..." valorBusqueda={busqueda} onBuscar={(event) => setBusqueda(event.target.value)} nuevoTexto="Nueva guía por compras" nuevoDeshabilitado={!empresa || !periodo} onNuevo={()=>{setActiva(null);setFormOpen(true);}} compactControles={panoramicMode}
+        <TrHeader titulo="Control de guías de remisión" contador={filtradas.length} contadorTexto="guías registradas" buscarTexto="Buscar guía, destinatario o venta..." valorBusqueda={busqueda} onBuscar={(event) => setBusqueda(event.target.value)} nuevoTexto="Nueva guía de remisión" nuevoDeshabilitado={!empresa || !periodo} onNuevo={()=>{setActiva(null);setFormOpen(true);}} compactControles={panoramicMode}
           headerExtra={<Tooltip title="Actualizar listado"><Button aria-label="Actualizar guías" onClick={() => setRefresh((v) => v + 1)} sx={{ color: palette.muted, minWidth: 38 }}><RefreshCw size={18} /></Button></Tooltip>} />
         <TrFiltros periodoTrabajo={periodo} periodoSelect={periodos} contabilidadTrabajo={empresa} contabilidadSelect={empresas} puntosVentaAsignados={[]} onPeriodoSelect={(value) => cambiar("periodo", value)} onContabilidadSelect={(value) => cambiar("empresa", value)} compact={panoramicMode} />
         {periodo && <DaySelector key={periodo} period={periodo} onDaySelect={setDia} defaultToAll />}
         <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.8 }}>
-          {[["todas", "Todas"], ["COMPRAS", "Compras"], ["VENTAS", "Desde ventas"], ["OTRAS", "Otras"]].map(([value, label]) => <Button key={value} onClick={() => setOrigen(value)} aria-pressed={origen === value} sx={{ textTransform: "none", fontSize: 12, borderRadius: 2, px: 1.5, color: origen === value ? palette.accent : palette.muted, bgcolor: origen === value ? palette.accentSoft : palette.surface, border: `1px solid ${origen === value ? palette.accent : palette.borderSoft}` }}>{label}</Button>)}
+          {[["todas", "Todas"], ["COMPRAS", "Compras"], ["COMERCIAL", "Comerciales adicionales"], ["VENTAS", "Desde ventas"], ["OTRAS", "Otras"]].map(([value, label]) => <Button key={value} onClick={() => setOrigen(value)} aria-pressed={origen === value} sx={{ textTransform: "none", fontSize: 12, borderRadius: 2, px: 1.5, color: origen === value ? palette.accent : palette.muted, bgcolor: origen === value ? palette.accentSoft : palette.surface, border: `1px solid ${origen === value ? palette.accent : palette.borderSoft}` }}>{label}</Button>)}
         </Box>
         {catalogError && <Alert severity="error">{catalogError}</Alert>}
         {mensaje && <Alert severity={mensaje.advertencias?.length ? "warning" : "success"} onClose={()=>setMensaje(null)}>{mensaje.texto}{mensaje.advertencias?.map((aviso)=><Typography key={aviso} sx={{fontSize:13,mt:0.5}}>{aviso}</Typography>)}</Alert>}
@@ -133,10 +133,11 @@ export default function AdminGreList({ panoramicMode = false }) {
         {!catalogError && !selection && <Box role="status" sx={{ p: 3, textAlign: "center" }}><CircularProgress size={24} aria-label="Cargando empresas y períodos" /></Box>}
         {selection && <DataTable theme="transportesDark" columns={columns} data={filtradas} keyField="gre" progressPending={loading} pagination paginationPerPage={10} paginationComponentOptions={{ rowsPerPageText: "Guías por página", rangeSeparatorText: "de" }} responsive highlightOnHover customStyles={panoramicMode ? customStylesEncomiendaPanoramica : customStylesEncomienda}
           noDataComponent={<Box sx={{ py: 5, px: 2, textAlign: "center", color: palette.muted }}><Typography sx={{ color: palette.text, fontWeight: 700 }}>{!empresa || !periodo ? "Selecciona una empresa y un período" : error ? "Listado no disponible" : "Sin guías para los filtros seleccionados"}</Typography></Box>} />}
-        <Typography sx={{ color: palette.muted, fontSize: 12 }}>Guías de venta en consulta. Las compras pendientes pueden editarse y anularse localmente.</Typography>
+        <Typography sx={{ color: palette.muted, fontSize: 12 }}>Guías vinculadas a ventas en consulta. Las guías adicionales pendientes de este control pueden editarse y anularse localmente.</Typography>
       </Box>
       {formOpen && <AdminGreForm open row={activa} backHost={backHost} idAnfitrion={params.id_anfitrion} idInvitado={params.id_invitado} documentoId={empresa} periodo={periodo} onClose={()=>{setFormOpen(false);setActiva(null);}} onSaved={(guia)=>{
         setMensaje({texto:`Guía ${greComprobante(guia)} ${guia.estado==="ANULADA" ? "anulada localmente" : "guardada"}.`,advertencias:guia.advertencias || []});
+        setOrigen("todas");
         setFormOpen(false);setActiva(null);setDia("*");setRefresh((v)=>v+1);
         if (guia.periodo !== periodo) navigate(`/ad_guiasremision/${[params.id_anfitrion,params.id_invitado,guia.periodo,empresa].map(encodeURIComponent).join("/")}`,{replace:true});
       }} />}

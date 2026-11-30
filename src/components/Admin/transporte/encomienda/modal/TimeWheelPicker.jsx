@@ -65,6 +65,7 @@ export default function TimeWheelPicker({
   label = "Hora de llegada",
   inputRef,
   nextRef,
+  alignValueLeft = false,
 }) {
   const rootRef = useRef(null);
   const panelRef = useRef(null);
@@ -566,7 +567,7 @@ export default function TimeWheelPicker({
             position: "relative",
             minHeight: 34,
             display: "grid",
-            gridTemplateColumns: "1fr auto 1fr",
+            gridTemplateColumns: alignValueLeft ? "40px minmax(0, 1fr) auto" : "1fr auto 1fr",
             alignItems: "center",
             gap: 1,
             backgroundColor: palette.bg,
@@ -602,11 +603,11 @@ export default function TimeWheelPicker({
           <Typography
             sx={{
               color: palette.text,
-              fontSize: { xs: "19px", md: "17px" },
+              fontSize: alignValueLeft ? { xs: "18px", md: "16px" } : { xs: "19px", md: "17px" },
               fontWeight: 950,
               fontVariantNumeric: "tabular-nums",
               lineHeight: 1,
-              justifySelf: "center",
+              justifySelf: alignValueLeft ? "start" : "center",
             }}
           >
             {displayValue}
