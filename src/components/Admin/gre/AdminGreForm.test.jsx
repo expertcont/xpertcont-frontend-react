@@ -1,9 +1,11 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { Dialog } from '@mui/material';
 import AdminGreForm from "./AdminGreForm";
 import AdminGreEditor from "./AdminGreEditor";
 import { apiGre } from "./greConsulta";
 
 jest.mock("./greConsulta", () => ({ ...jest.requireActual("./greConsulta"), apiGre: jest.fn() }));
+jest.mock('../../ui/PortalTokenStatus',()=>()=>null);
 
 const row = { periodo: "2026-11", cod: "09", serie: "T001", numero: "0000001" };
 const props = { open: true, row, backHost: "http://localhost", idAnfitrion: "titular", idInvitado: "invitado", documentoId: "20123456789", periodo: "2026-11", onClose: jest.fn(), onSaved: jest.fn() };
@@ -120,10 +122,14 @@ test("cambiar de Compra a otro motivo conserva las facturas ya registradas como 
 
 const propsBusqueda={...props,documentoId:'20614126435'};
 const compraParaBusqueda={...detalleAdicional,guia_motivo_id:'02',documentos:[],items:[]};
+const xmlFactura=`<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:c="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2" xmlns:a="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2"><c:ID>F001-123</c:ID><c:InvoiceTypeCode>01</c:InvoiceTypeCode><a:AccountingSupplierParty><a:Party><a:PartyIdentification><c:ID>20295458551</c:ID></a:PartyIdentification></a:Party></a:AccountingSupplierParty><a:AccountingCustomerParty><a:Party><a:PartyIdentification><c:ID>20614126435</c:ID></a:PartyIdentification></a:Party></a:AccountingCustomerParty><a:InvoiceLine><c:InvoicedQuantity unitCode="NIU">10</c:InvoicedQuantity><a:Item><c:Description>Producto XML para trasladar</c:Description></a:Item></a:InvoiceLine></Invoice>`;
 test('busca por RUC con formato explícito y copia la factura sin guardar ni emitir la guía',async()=>{
-  const factura={sire_periodo:'2026-10',periodo_origen:'2026-10',periodo_declaracion:'2026-11',origen_dato:'SIRE',doc_cod:'01',doc_serie:'F001',doc_numero:'00000123',prov_doc:'20295458551',prov_razon_social:'Proveedor encontrado',fecha_emision:'2026-10-30',moneda:'PEN',total:'100.00'};
-  apiGre.mockResolvedValueOnce(catalogos).mockResolvedValueOnce({data:[factura],meta:{diagnostico:'ENCONTRADAS',total:1}});
-  render(<AdminGreEditor {...propsBusqueda} detalle={compraParaBusqueda} onCancel={props.onClose} />);
+  const factura={cache_id:'91',fuente_compra:'CACHE_COMERCIAL',sire_periodo:'2026-11',origen_dato:'SIRE',doc_cod:'01',doc_serie:'F001',doc_numero:'00000123',prov_doc:'20295458551',prov_razon_social:'Proveedor encontrado',fecha_emision:'2026-11-15',moneda:'PEN',total:'100.00'};
+  apiGre.mockResolvedValueOnce(catalogos).mockResolvedValueOnce({data:[factura],meta:{diagnostico:'ENCONTRADAS',total:1}})
+    .mockResolvedValueOnce({disponible:true,estado:'VIGENTE',documento_id:'20614126435',reutilizado:true,expira_en:'2026-12-01T23:00:00Z'})
+    .mockResolvedValueOnce({xml:xmlFactura});
+  // El editor se usa dentro del Dialog de AdminGreForm en la aplicación.
+  render(<Dialog open><AdminGreEditor {...propsBusqueda} detalle={compraParaBusqueda} onCancel={props.onClose} /></Dialog>);
   await screen.findByText(/04\/11\/2026/);
   const ruc=screen.getByRole('textbox',{name:'RUC proveedor',exact:true});
   fireEvent.change(ruc,{target:{value:'2029'}});
@@ -134,18 +140,29 @@ test('busca por RUC con formato explícito y copia la factura sin guardar ni emi
   fireEvent.keyDown(ruc,{key:'Enter'});
   expect(await screen.findByText(/Proveedor encontrado/)).toBeTruthy();
   const [,path,request]=apiGre.mock.calls[1];
-  expect(path).toEqual(['comercial','gre','titular','invitado','20614126435','compras']);
+  expect(path).toEqual(['comercial','gre','titular','invitado','20614126435','compras','cache']);
   expect(request.query).toEqual({periodo:'2026-11',tipo_busqueda:'ruc',incluir_resumen:'1',buscar:'20295458551'});
   expect(request.method).toBeUndefined();
-  fireEvent.click(screen.getByRole('button',{name:'Agregar',exact:true}));
-  expect(screen.getByText(/Factura 1 · SIRE/)).toBeTruthy();
+  expect(screen.getByRole('dialog',{name:'Seleccionar factura de compra'})).toBeTruthy();
+  fireEvent.click(screen.getByRole('button',{name:'Ver productos'}));
+  expect(await screen.findByDisplayValue('Producto XML para trasladar')).toBeTruthy();
+  expect(screen.getByRole('dialog',{name:/Productos de la factura/})).toBeTruthy();
+  expect(apiGre.mock.calls[2][1].slice(-3)).toEqual(['compras','portal','sesion']);
+  expect(apiGre.mock.calls[3][1].slice(-4)).toEqual(['compras','cache','91','xml']);
+  expect(screen.getByText(/Token portal vigente encontrado y reutilizado/)).toBeTruthy();
+  fireEvent.change(screen.getByRole('spinbutton',{name:'Cantidad a trasladar 1'}),{target:{value:'3'}});
+  fireEvent.click(screen.getByRole('button',{name:'Agregar productos a la guía'}));
+  expect(await screen.findByText(/Factura 1 · SIRE/)).toBeTruthy();
+  expect((await screen.findByRole('textbox',{name:'Descripción'})).value).toBe('Producto XML para trasladar');
+  expect(screen.getByRole('spinbutton',{name:'Cantidad'}).value).toBe('3');
+  expect(screen.getByRole('spinbutton',{name:'Peso del ítem (kg)'}).value).toBe('');
   expect(props.onSaved).not.toHaveBeenCalled();
 },15000);
 
 test('explica que falta cargar la propuesta y permite buscar en todos los períodos cargados',async()=>{
   apiGre.mockResolvedValueOnce(catalogos)
     .mockResolvedValueOnce({data:[],meta:{diagnostico:'SIN_COMPRAS_CARGADAS'}})
-    .mockResolvedValueOnce({data:[],meta:{diagnostico:'CONCILIACION_PENDIENTE'}});
+    .mockResolvedValueOnce({data:[],meta:{diagnostico:'SIN_COINCIDENCIAS'}});
   render(<AdminGreEditor {...propsBusqueda} detalle={compraParaBusqueda} onCancel={props.onClose} />);
   await screen.findByText(/04\/11\/2026/);
   fireEvent.change(screen.getByRole('textbox',{name:'RUC proveedor',exact:true}),{target:{value:'20295458551'}});
@@ -154,8 +171,38 @@ test('explica que falta cargar la propuesta y permite buscar en todos los perío
   fireEvent.click(screen.getByRole('checkbox',{name:'Todos los períodos cargados'}));
   expect(screen.queryByText(/No hay comprobantes cargados/)).toBeNull();
   fireEvent.click(screen.getByRole('button',{name:'Buscar facturas'}));
-  expect(await screen.findByText(/Hay una propuesta pendiente de conciliación/)).toBeTruthy();
+  expect(await screen.findByText(/No se encontraron facturas para esta búsqueda/)).toBeTruthy();
   expect(apiGre.mock.calls[2][2].query.periodo).toBe('*');
+},15000);
+
+test('actualiza la cache de noviembre desde SUNAT y luego consulta el RUC en la ruta comercial',async()=>{
+  const carga={id_carga:'9',periodo:'2026-11',estado:'CARGANDO',ticket:'GRE9'};
+  apiGre.mockResolvedValueOnce(catalogos).mockResolvedValueOnce({carga})
+    .mockResolvedValueOnce({carga:{...carga,estado:'COMPLETA',activa:true,cantidad_registros:25}})
+    .mockResolvedValueOnce({data:[{origen_dato:'SIRE',fuente_compra:'CACHE_COMERCIAL',cache_id:'91',sire_periodo:'2026-11',
+      prov_doc:'20295458551',prov_razon_social:'Proveedor de noviembre',doc_serie:'F001',doc_numero:'8',fecha_emision:'2026-11-15',moneda:'PEN',total:'118.00'}],meta:{diagnostico:'ENCONTRADAS'}});
+  render(<AdminGreEditor {...propsBusqueda} detalle={compraParaBusqueda} onCancel={props.onClose} />);
+  await screen.findByText(/04\/11\/2026/);
+  fireEvent.change(screen.getByRole('textbox',{name:'RUC proveedor',exact:true}),{target:{value:'20295458551'}});
+  fireEvent.click(screen.getByRole('button',{name:'Actualizar compras SUNAT'}));
+  expect(await screen.findByText(/Proveedor de noviembre/)).toBeTruthy();
+  expect(screen.getByText(/Compras actualizadas: 25/)).toBeTruthy();
+  expect(apiGre.mock.calls[1][1].slice(-2)).toEqual(['compras','actualizar']);
+  expect(apiGre.mock.calls[1][2].body).toEqual({periodo:'2026-11'});
+  expect(apiGre.mock.calls[2][1].slice(-3)).toEqual(['compras','cargas','9']);
+  expect(apiGre.mock.calls[3][1].slice(-2)).toEqual(['compras','cache']);
+  expect(apiGre.mock.calls[3][2].query.buscar).toBe('20295458551');
+  expect(props.onSaved).not.toHaveBeenCalled();
+},15000);
+
+test('muestra un fallo de actualizacion sin presentarlo como ausencia de compras',async()=>{
+  apiGre.mockResolvedValueOnce(catalogos).mockRejectedValueOnce(new Error('SUNAT no pudo generar el ticket.'));
+  render(<AdminGreEditor {...propsBusqueda} detalle={compraParaBusqueda} onCancel={props.onClose} />);
+  await screen.findByText(/04\/11\/2026/);
+  fireEvent.click(screen.getByRole('button',{name:'Actualizar compras SUNAT'}));
+  expect(await screen.findByText('SUNAT no pudo generar el ticket.')).toBeTruthy();
+  expect(screen.queryByText(/No se encontraron facturas/)).toBeNull();
+  expect(screen.getByRole('button',{name:'Actualizar compras SUNAT'}).disabled).toBe(false);
 },15000);
 
 test('busca la serie y el número por separado y no presenta un error del servidor como lista vacía',async()=>{

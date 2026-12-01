@@ -13,6 +13,7 @@ import SireComprasDias from "../components/SireComprasDias";
 import SireComprasTicket from "../components/SireComprasTicket";
 import SireComprasResultados from "../components/SireComprasResultados";
 import { dialogPaperSx } from '../utils/formStyles';
+import PortalTokenStatus from '../../../../components/ui/PortalTokenStatus';
 
 const filtrosIniciales = { busqueda: "", dia: "*", resultado: "" };
 export default function SireComprasPage() {
@@ -43,6 +44,9 @@ export default function SireComprasPage() {
           </Box>
         </Box>
         <SireComprasContexto {...compras} />
+        {compras.portalSesionUrl ? <PortalTokenStatus statusUrl={compras.portalSesionUrl} onGenerate={()=>compras.ejecutar('token')}
+          disabled={!compras.valido || compras.ocupado} revision={compras.tokenSunat?.vigencia?.expiraSeg}/>
+          : <Typography sx={{fontSize:12,color:palette.muted}}>Selecciona una empresa para consultar la vigencia del token portal.</Typography>}
         <SireComprasDias periodo={compras.periodo} dia={filtros.dia} onChange={dia => cambiarFiltro({ dia })} />
         {!compras.valido && <Alert severity="info">Selecciona una empresa con RUC y un período para consultar Compras.</Alert>}
         {compras.datos.advertencia && <Alert severity="warning">{compras.datos.advertencia}</Alert>}
@@ -55,7 +59,7 @@ export default function SireComprasPage() {
             {interno && <Tab value="comparacion" label="Comparación" />}
           </Tabs>
           {['declarar','sunat'].includes(tab) && <Box sx={{p:1,display:'grid',gap:1}}>
-            <SireComprasTicket datos={compras.datos} valido={compras.valido} ocupado={compras.ocupado} accion={compras.accion} token={compras.tokenSunat} tokenSire={compras.tokenSire} onGenerar={solicitarTicket} onConsultar={()=>compras.ejecutar('consultar')} onDescargar={()=>compras.ejecutar('archivo')} onDescargarCrudo={()=>compras.ejecutar('archivoCrudo')} onToken={()=>compras.ejecutar('token')} onTokenSire={()=>compras.ejecutar('tokenSire')} onTokenSireSecundario={()=>compras.ejecutar('tokenSireSecundario')} onTokenLegacy={()=>compras.ejecutar('tokenLegacy')} />
+            <SireComprasTicket portalSesionUrl={compras.portalSesionUrl} datos={compras.datos} valido={compras.valido} ocupado={compras.ocupado} accion={compras.accion} token={compras.tokenSunat} tokenSire={compras.tokenSire} onGenerar={solicitarTicket} onConsultar={()=>compras.ejecutar('consultar')} onDescargar={()=>compras.ejecutar('archivo')} onDescargarCrudo={()=>compras.ejecutar('archivoCrudo')} onToken={()=>compras.ejecutar('token')} onTokenSire={()=>compras.ejecutar('tokenSire')} onTokenSireSecundario={()=>compras.ejecutar('tokenSireSecundario')} onTokenLegacy={()=>compras.ejecutar('tokenLegacy')} />
             <SireComprasConciliacion key={compras.contexto+compras.datos.propuesta?.ticket} {...contextoGestion} datos={compras.datos} ocupado={compras.ocupado} onCambio={compras.actualizar} />
           </Box>}
           {tab==='declarar' ? <SireComprasPersonalizada key={compras.contexto} {...contextoGestion} filtros={filtros} onCambio={compras.actualizar} onDescargarXml={compras.descargarXml} onDescargarXmlPortal={compras.descargarXmlPortal} xmlOcupado={compras.xmlEnCurso} />

@@ -485,7 +485,6 @@ export default function TrEncomiendaModalSections({
               icon={<MapPin size={16} />}
               inputRef={refs.rutaRef}
               nextRef={refs.placaRef}
-              readOnly={esEdicion}
               onOpen={() => setRutaPickerOpen(true)}
               onClear={esEdicion ? undefined : limpiarRuta}
               pending={!rutaVisual?.id_ruta}
@@ -499,7 +498,6 @@ export default function TrEncomiendaModalSections({
               icon={<Truck size={16} />}
               inputRef={refs.placaRef}
               nextRef={refs.descripcionRef}
-              readOnly={esEdicion}
               onOpen={() => setPlacaPickerOpen(true)}
               onClear={esEdicion ? undefined : () => updateDraft("placa", "")}
               disabled={soloLectura}

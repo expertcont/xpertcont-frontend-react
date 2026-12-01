@@ -2,6 +2,7 @@ import axios from "axios";
 const backHost = process.env.REACT_APP_BACK_HOST || process.env.BACK_HOST || "https://xpertcont-backend-js-production-50e6.up.railway.app";
 const endpoint = backHost + "/sire/compras/propuesta";
 export const sireComprasApi = {
+  sesionPortalUrl: contexto => endpoint + '/sesion-portal/' + contexto,
   recuperarPresentacion: contexto => axios.get(backHost + '/sire/compras/presentacion/' + contexto),
   presentar: (accion,payload) => axios.post(backHost + '/sire/compras/presentacion/' + accion,payload,{timeout:120000}),
   descargarReemplazo: (id,contexto) => axios.get(backHost + '/sire/compras/presentacion/reemplazo/archivo/' + encodeURIComponent(id) + '/' + contexto,{responseType:'blob'}),

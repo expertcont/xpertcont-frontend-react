@@ -20,7 +20,7 @@ function ContadorVigencia({ vigencia }) {
   return <Typography sx={{ color: faltan > 300 ? "success.main" : "warning.main", fontSize: 12, fontWeight: 900 }}>vigencia {mm}:{ss}</Typography>;
 }
 
-export default function SireComprasTicket({ datos, valido, ocupado, accion, token, tokenSire, onGenerar, onConsultar, onDescargar, onDescargarCrudo, onToken, onTokenSire, onTokenSireSecundario, onTokenLegacy }) {
+export default function SireComprasTicket({ datos, valido, ocupado, accion, token, tokenSire, portalSesionUrl, onGenerar, onConsultar, onDescargar, onDescargarCrudo, onToken, onTokenSire, onTokenSireSecundario, onTokenLegacy }) {
   const cardSx = { border: `1px solid ${palette.borderSoft}`, borderRadius: 1, p: 1, bgcolor: palette.surfaceAlt, minWidth: 0 };
   const labelSx = { color: palette.muted, fontSize: 11, fontWeight: 900, textTransform: "uppercase" };
   return (
@@ -42,7 +42,7 @@ export default function SireComprasTicket({ datos, valido, ocupado, accion, toke
         <Button variant="outlined" disabled={!valido || ocupado} onClick={onTokenSire} startIcon={accion === "tokenSire" ? <CircularProgress size={15} color="inherit" /> : null} sx={{ borderRadius: 1, textTransform: "none", fontWeight: 800 }}>Token SIRE primario</Button>
         <Button variant="outlined" disabled={!valido || ocupado} onClick={onTokenSireSecundario} startIcon={accion === "tokenSireSecundario" ? <CircularProgress size={15} color="inherit" /> : null} sx={{ borderRadius: 1, textTransform: "none", fontWeight: 800 }}>Token SIRE secundario</Button>
         <Button variant="outlined" disabled={!valido || ocupado} onClick={onTokenLegacy} startIcon={accion === "tokenLegacy" ? <CircularProgress size={15} color="inherit" /> : null} sx={{ borderRadius: 1, textTransform: "none", fontWeight: 800 }}>Token legacy</Button>
-        <Button variant="outlined" disabled={!valido || ocupado} onClick={onToken} startIcon={accion === "token" ? <CircularProgress size={15} color="inherit" /> : null} sx={{ borderRadius: 1, textTransform: "none", fontWeight: 800 }}>Token Portal</Button>
+        {!portalSesionUrl && <Button variant="outlined" disabled={!valido || ocupado} onClick={onToken} startIcon={accion === "token" ? <CircularProgress size={15} color="inherit" /> : null} sx={{ borderRadius: 1, textTransform: "none", fontWeight: 800 }}>Token Portal</Button>}
       </Box>
       {tokenSire?.via === "sire" && <Box sx={{ ...cardSx, display: "grid", gap: 0.5 }}>
         <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 0.75, flexWrap: "wrap" }}>
@@ -61,9 +61,8 @@ export default function SireComprasTicket({ datos, valido, ocupado, accion, toke
       </Box>}
       {token?.token && <Box sx={{ ...cardSx, display: "grid", gap: 0.5 }}>
         <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 0.75, flexWrap: "wrap" }}>
-          <Typography sx={labelSx}>Token portal SUNAT ({token.longitud || token.token.length} caracteres)</Typography>
+          <Typography sx={labelSx}>Último token portal obtenido · Diagnóstico ({token.longitud || token.token.length} caracteres)</Typography>
           <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-            <ContadorVigencia vigencia={token.vigencia} />
             <Button size="small" onClick={() => { navigator.clipboard?.writeText(token.token).catch(() => {}); }} sx={{ textTransform: "none", fontWeight: 800, fontSize: 11 }}>Copiar</Button>
           </Box>
         </Box>

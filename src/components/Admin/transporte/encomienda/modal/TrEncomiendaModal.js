@@ -490,7 +490,7 @@ export default function TrEncomiendaModal({
   const zonasDestino = zonasDisponibles.filter((zona) => zona.id_punto_venta === draft.id_punto_venta_dest);
 
   const seleccionarRuta = (ruta) => {
-    if (esEdicion || soloLectura) return;
+    if (soloLectura) return;
     if (puntoVentaOrigen && ruta.id_punto_venta !== puntoVentaOrigen) {
       setError("La ruta seleccionada no corresponde al punto de venta operativo.");
       return;
@@ -550,7 +550,7 @@ export default function TrEncomiendaModal({
 
   // Al escoger una placa solo se graba la PK textual en mve_transventa.placa.
   const seleccionarPlaca = (item) => {
-    if (esEdicion || soloLectura) return;
+    if (soloLectura) return;
     setDraft((prev) => ({
       ...prev,
       placa: item.placa || "",

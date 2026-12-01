@@ -172,7 +172,7 @@ export function RutaPickerModal({ open, rutas, onClose, onSelect, onKeep, edicio
     <PickerLayout
       open={open}
       title="Escoger destino"
-      subtitle={edicionProtegida ? "Enter conserva y continua. Para cambiar, usa las flechas y confirma con Enter." : "La ruta queda registrada internamente"}
+      subtitle={edicionProtegida ? "Enter conserva y continua. Para cambiar, haz clic en una opcion o usa las flechas y confirma con Enter." : "La ruta queda registrada internamente"}
       onClose={onClose}
       onKeyDown={handleKeyDown}
       search={(
@@ -192,7 +192,7 @@ export function RutaPickerModal({ open, rutas, onClose, onSelect, onKeep, edicio
             key={ruta.id_ruta}
             selected={index === indexFinal}
             optionRef={index === indexFinal ? state.selectedOptionRef : null}
-            onSelect={() => { if (!edicionProtegida) onSelect(ruta); }}
+            onSelect={() => onSelect(ruta)}
           >
             <Box sx={{ display: "flex", justifyContent: "space-between", gap: 1, alignItems: "center" }}>
               <Typography sx={{ color: palette.text, fontWeight: 800, fontSize: "13px" }}>{destinoNombre}</Typography>
@@ -296,7 +296,7 @@ export function PlacaPickerModal({ open, placas, onClose, onSelect, onKeep, edic
     <PickerLayout
       open={open}
       title="Escoger placa"
-      subtitle={edicionProtegida ? "Enter conserva y continua. Para cambiar, usa las flechas y confirma con Enter." : "Busca por placa, marca o certificado"}
+      subtitle={edicionProtegida ? "Enter conserva y continua. Para cambiar, haz clic en una opcion o usa las flechas y confirma con Enter." : "Busca por placa, marca o certificado"}
       onClose={onClose}
       onKeyDown={handleKeyDown}
       search={(
@@ -314,7 +314,7 @@ export function PlacaPickerModal({ open, placas, onClose, onSelect, onKeep, edic
           key={item.placa}
           selected={index === indexFinal}
           optionRef={index === indexFinal ? state.selectedOptionRef : null}
-          onSelect={() => { if (!edicionProtegida) onSelect(item); }}
+          onSelect={() => onSelect(item)}
         >
           <Box sx={{ display: "flex", justifyContent: "space-between", gap: 1, alignItems: "center" }}>
             <Typography sx={{ color: palette.text, fontWeight: 800, fontSize: "13px" }}>{item.placa}</Typography>

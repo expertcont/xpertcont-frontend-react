@@ -20,16 +20,24 @@ describe.each(cases)("Proteccion de $name en edicion", ({ Component, search, fir
     return { open: true, [itemsProp]: items, valorActual: value, edicionProtegida: protectedMode, onClose: jest.fn(), onKeep: jest.fn(), onSelect: jest.fn() };
   }
 
-  test("abrir, hacer clic o presionar Enter sin flechas conserva el valor actual", () => {
+  test("abrir o presionar Enter sin flechas conserva el valor actual", () => {
     const p = props();
     render(<Component {...p} />);
     expect(p.onSelect).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByText(firstLabel));
+
     fireEvent.keyDown(screen.getByPlaceholderText(search), { key: "Enter" });
     expect(p.onSelect).not.toHaveBeenCalled();
     expect(p.onKeep).toHaveBeenCalledTimes(1);
   });
 
+  test.each([true, false])("clic simple o toque selecciona con proteccion %s", (protectedMode) => {
+    const p = props(protectedMode);
+    render(<Component {...p} />);
+    fireEvent.click(screen.getByText(firstLabel));
+    expect(p.onSelect).toHaveBeenCalledTimes(1);
+    expect(p.onSelect).toHaveBeenCalledWith(items[0]);
+    expect(p.onKeep).not.toHaveBeenCalled();
+  });
   test("flechas y Enter confirman una sola seleccion partiendo del valor actual", () => {
     const p = props();
     render(<Component {...p} />);
@@ -118,10 +126,14 @@ describe.each(cases)("Proteccion de $name en edicion", ({ Component, search, fir
     expect(screen.getByTestId("current-selection").textContent).toBe(items[0][key]);
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     fireEvent.click(screen.getByRole("button", { name: "Abrir selector" }));
-    fireEvent.click(screen.getByText(itemsProp === "rutas" ? "JULIACA" : "BBB-222"));
+    expect(screen.getByTestId("current-selection").textContent).toBe(items[0][key]);
     expect(screen.getByTestId("current-selection").textContent).toBe(items[0][key]);
     fireEvent.keyDown(screen.getByPlaceholderText(search), { key: "Enter" });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(screen.getByTestId("current-selection").textContent).toBe(items[0][key]);
+    fireEvent.click(screen.getByRole("button", { name: "Abrir selector" }));
+    fireEvent.click(screen.getByText(itemsProp === "rutas" ? "JULIACA" : "BBB-222"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByTestId("current-selection").textContent).toBe(items[1][key]);
   });
 });

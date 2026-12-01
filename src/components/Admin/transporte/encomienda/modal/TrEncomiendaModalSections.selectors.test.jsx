@@ -87,27 +87,20 @@ test("en edicion Backspace y Delete no borran el destino ni la placa guardados",
   expect(props.updateDraft).not.toHaveBeenCalled();
 });
 
-test("en edicion los valores son legibles pero clic, Enter y mas no permiten cambiarlos", () => {
+test("en edicion permite abrir ambos selectores sin cambiar el valor al abrir", () => {
   const props = createProps();
   const draft = { ...props.draft, id_ruta: "R1", nombre_ruta: "LIMA - JULIACA", placa: "ABC-123" };
   render(<TrEncomiendaModalSections {...props} draft={draft} esEdicion />);
   const destino = screen.getByRole("button", { name: "Destino: JULIACA" });
   const placa = screen.getByRole("button", { name: "Placa: ABC-123" });
-  expect(destino).toHaveAttribute("aria-disabled", "true");
-  expect(placa).toHaveAttribute("aria-disabled", "true");
+  expect(destino).toHaveAttribute("aria-disabled", "false");
+  expect(placa).toHaveAttribute("aria-disabled", "false");
   fireEvent.click(destino);
   fireEvent.click(placa);
-  fireEvent.keyDown(destino, { key: "+" });
-  fireEvent.keyDown(placa, { key: "+" });
-  fireEvent.keyDown(destino, { key: "Enter" });
-  expect(placa).toHaveFocus();
-  fireEvent.keyDown(placa, { key: "Enter" });
-  expect(props.refs.descripcionRef.current).toHaveFocus();
-  expect(props.setRutaPickerOpen).not.toHaveBeenCalled();
-  expect(props.setPlacaPickerOpen).not.toHaveBeenCalled();
+  expect(props.setRutaPickerOpen).toHaveBeenCalledWith(true);
+  expect(props.setPlacaPickerOpen).toHaveBeenCalledWith(true);
   expect(props.updateDraft).not.toHaveBeenCalled();
 });
-
 test.each([
   [undefined, "0.00"],
   [{}, "0.00"],

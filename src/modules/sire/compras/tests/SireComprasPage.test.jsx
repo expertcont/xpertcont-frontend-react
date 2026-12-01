@@ -39,6 +39,21 @@ test('al ingresar recupera el ticket RCE y permite consultar sin generar otro', 
   expect(axios.post).not.toHaveBeenCalled();
   expect(axios.get.mock.calls.some(([url]) => url.includes('/sire/compras/propuesta/2026-09/anfitrion.largo%40example.com/20123456789'))).toBe(true);
 });
+
+test('la vigencia portal permanece visible al cambiar a Presentación',async()=>{
+  const originalFetch=global.fetch;
+  global.fetch=jest.fn().mockResolvedValue({ok:true,json:async()=>({disponible:true,estado:'VIGENTE',documento_id:'20123456789',
+    segundos_restantes:3600,expira_en:new Date(Date.now()+3600000).toISOString()})});
+  try{
+    render(<SireComprasPage/>);
+    expect(await screen.findByText(/Token portal vigente · Tiempo restante/)).toBeInTheDocument();
+    expect(screen.getByRole('button',{name:'Token portal vigente'})).toBeDisabled();
+    fireEvent.click(screen.getByRole('tab',{name:'Presentación'}));
+    expect(screen.getByRole('region',{name:'Vigencia del token portal'})).toBeInTheDocument();
+    expect(screen.getByText(/Token portal vigente · Tiempo restante/)).toBeInTheDocument();
+    expect(axios.post).not.toHaveBeenCalled();
+  }finally{global.fetch=originalFetch;}
+});
 test('cancelar la confirmacion conserva el ticket y no solicita otra propuesta', async () => {
   renderPropuesta();
   await screen.findByText('COMPRA1');

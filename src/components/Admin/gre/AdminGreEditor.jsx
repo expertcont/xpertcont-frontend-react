@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Autocomplete, Box, Button, Checkbox, CircularProgress, Divider, FormControlLabel, MenuItem, Typography } from "@mui/material";
-import { Files, MapPin, Package, Plus, Save, Search, Trash2, UserRound, X } from "lucide-react";
+import { Files, MapPin, Package, Plus, RefreshCw, Save, Search, Trash2, UserRound, X } from "lucide-react";
 import palette from "../../../theme/palette";
 import { apiGre, fechaGre, greComprobante, rutaGreComercial } from "./greConsulta";
+import { actualizarCacheCompras } from './greComprasCache';
+import AdminGreCompraSelector from './AdminGreCompraSelector';
+import PortalTokenStatus from '../../ui/PortalTokenStatus';
 
 import { GreSection, GreTextField as TextField, buttonSx, dangerButtonSx, footerSx, gridSx, primaryButtonSx, scrollSx, sectionSx } from "./greFormUi";
 const emptyDoc = () => ({ origen_dato: "MANUAL", doc_cod: "01", prov_tipo_doc: "6", prov_doc: "", prov_razon_social: "", doc_serie: "", doc_numero: "", fecha_emision: "", moneda: "PEN", total: "" });
@@ -26,6 +29,7 @@ export default function AdminGreEditor({ detalle, backHost, idAnfitrion, idInvit
   const [buscar, setBuscar] = useState("");
   const [periodoSire, setPeriodoSire] = useState(periodo);
   const [resultados, setResultados] = useState([]);
+  const [selectorAbierto,setSelectorAbierto] = useState(false);
   const [busquedaRealizada, setBusquedaRealizada] = useState(false);
   const [tipoBusqueda,setTipoBusqueda] = useState('ruc');
   const [serieBusqueda,setSerieBusqueda] = useState('');
@@ -34,6 +38,11 @@ export default function AdminGreEditor({ detalle, backHost, idAnfitrion, idInvit
   const [resumenBusqueda,setResumenBusqueda] = useState(null);
   const [errorBusqueda,setErrorBusqueda] = useState('');
   const busquedaController = useRef(null);
+  const cargaController = useRef(null);
+  const [actualizando,setActualizando] = useState(false);
+  const [cargaActual,setCargaActual] = useState(null);
+  const [mensajeCarga,setMensajeCarga] = useState('');
+  const [errorCarga,setErrorCarga] = useState('');
   const [vincularFacturas, setVincularFacturas] = useState(Boolean(detalle?.documentos?.length));
   const esCompra = form.guia_motivo_id === '02';
   const mostrarFacturas = esCompra || vincularFacturas || documentos.length > 0;
@@ -50,6 +59,11 @@ export default function AdminGreEditor({ detalle, backHost, idAnfitrion, idInvit
     return () => controller.abort();
   }, [backHost,idAnfitrion,idInvitado,documentoId]);
   useEffect(()=>()=>busquedaController.current?.abort(),[]);
+  useEffect(()=>{
+    setCargaActual(null);setMensajeCarga('');setErrorCarga('');setActualizando(false);
+    setSelectorAbierto(false);setResultados([]);setResumenBusqueda(null);setBusquedaRealizada(false);
+    return ()=>{cargaController.current?.abort();busquedaController.current?.abort();};
+  },[backHost,idAnfitrion,idInvitado,documentoId,periodoSire]);
 
   const pesoTotal = useMemo(() => items.reduce((sum,item) => sum + (Number(item.peso) || 0),0).toFixed(3), [items]);
   const update = (key,value) => setForm((prev) => ({...prev,[key]:value}));
@@ -58,9 +72,10 @@ export default function AdminGreEditor({ detalle, backHost, idAnfitrion, idInvit
   const changeDoc = (index,key,value) => setDocumentos((prev) => prev.map((doc,i) => i===index ? {...doc,[key]:value} : doc));
   const changeItem = (index,patch) => setItems((prev) => prev.map((item,i) => i===index ? {...item,...patch} : item));
 
-  const agregarFactura = (doc) => {
+  const agregarProductosFactura = (doc,productos) => {
     if (documentos.some((d) => d.prov_doc===doc.prov_doc && d.doc_serie===doc.doc_serie && d.doc_numero===doc.doc_numero)) { setError("La factura ya está agregada."); return; }
     setDocumentos((prev) => [...prev,doc]);
+    setItems(prev=>[...prev,...productos.map(p=>({...p,doc_item:documentos.length+1}))]);
     setError("");
   };
   const quitarFactura = (index) => {
@@ -69,6 +84,7 @@ export default function AdminGreEditor({ detalle, backHost, idAnfitrion, idInvit
     setItems((prev) => prev.map((item)=>({...item,doc_item:Number(item.doc_item)>index+1 ? Number(item.doc_item)-1 : item.doc_item})));
   };
   const cambiarBusqueda = (setter,value) => {
+    if(actualizando)return;
     busquedaController.current?.abort();
     setter(value);setResultados([]);setResumenBusqueda(null);setBusquedaRealizada(false);setErrorBusqueda('');setBuscando(false);
   };
@@ -81,7 +97,7 @@ export default function AdminGreEditor({ detalle, backHost, idAnfitrion, idInvit
     busquedaController.current?.abort();
     const controller=new AbortController();busquedaController.current=controller;setBuscando(true);
     try {
-      const response = await apiGre(backHost,[...rutaGreComercial(idAnfitrion,idInvitado,documentoId),"compras"],{
+      const response = await apiGre(backHost,[...rutaGreComercial(idAnfitrion,idInvitado,documentoId),"compras","cache"],{
         signal:controller.signal,query:{periodo:todosPeriodos ? '*' : periodoSire,tipo_busqueda:tipoBusqueda,incluir_resumen:'1',
           buscar:tipoBusqueda==='comprobante' ? '' : buscar.trim(),
           ...(tipoBusqueda==='comprobante' ? {serie:serieBusqueda.trim().toUpperCase(),numero:numeroBusqueda.trim()} : {})},
@@ -90,19 +106,44 @@ export default function AdminGreEditor({ detalle, backHost, idAnfitrion, idInvit
       if(Array.isArray(response))throw new Error('El servidor usa una versión anterior del buscador. Actualiza el backend comercial para habilitar los filtros de búsqueda.');
       const data=response?.data;
       if(!Array.isArray(data))throw new Error('El servidor no devolvió un listado válido de facturas.');
-      setResultados(data);setResumenBusqueda(response?.meta || null);setBusquedaRealizada(true);
+      setResultados(data);setResumenBusqueda(response?.meta || null);setBusquedaRealizada(true);setSelectorAbierto(data.length>0);
     } catch(err) { if(!controller.signal.aborted)setErrorBusqueda(err.message); }
     finally { if(!controller.signal.aborted)setBuscando(false); }
   };
-  const enterBusqueda=(event)=>{if(event.key==='Enter'){event.preventDefault();if(!buscando)buscarFacturas();}};
+  const actualizarCompras = async () => {
+    if(actualizando)return;
+    if(todosPeriodos || !/^\d{4}-(0[1-9]|1[0-2])$/.test(periodoSire)){setErrorCarga('Selecciona un período concreto para actualizar las compras.');return;}
+    busquedaController.current?.abort();setBuscando(false);setResultados([]);setResumenBusqueda(null);setBusquedaRealizada(false);setErrorBusqueda('');
+    cargaController.current?.abort();
+    const controller=new AbortController();cargaController.current=controller;
+    setActualizando(true);setErrorCarga('');setMensajeCarga('Solicitando la propuesta de compras a SUNAT...');
+    try {
+      const carga=await actualizarCacheCompras(
+        (path,options)=>apiGre(backHost,[...rutaGreComercial(idAnfitrion,idInvitado,documentoId),...path],options),
+        {periodo:periodoSire,signal:controller.signal,carga:cargaActual,onProgress:actual=>{
+          if(controller.signal.aborted)return;
+          setCargaActual(actual);
+          setMensajeCarga(`SUNAT está preparando las compras de ${periodoSire}. La última carga disponible se conserva durante la actualización.`);
+        }});
+      if(controller.signal.aborted)return;
+      if(!carga){setMensajeCarga('SUNAT continúa preparando la propuesta. Pulsa Consultar actualización para continuar con el mismo ticket.');return;}
+      setCargaActual(carga);
+      setMensajeCarga(carga.activa ? `Compras actualizadas: ${carga.cantidad_registros} comprobante(s) del período ${periodoSire}.`
+        : 'Ya hay una actualización más reciente disponible. La búsqueda usará esa carga.');
+      const filtroValido=tipoBusqueda==='ruc' ? /^\d{11}$/.test(buscar.trim()) : tipoBusqueda==='proveedor' ? buscar.trim().length>=2
+        : /^[A-Z0-9]{1,20}$/i.test(serieBusqueda.trim()) && /^\d{1,30}$/.test(numeroBusqueda.trim());
+      if(filtroValido)await buscarFacturas();
+    } catch(err) {if(!controller.signal.aborted){setErrorCarga(err.message);setMensajeCarga('');}}
+    finally {if(!controller.signal.aborted)setActualizando(false);}
+  };
+  const enterBusqueda=(event)=>{if(event.key==='Enter'){event.preventDefault();if(!buscando && !actualizando)buscarFacturas();}};
   const alcanceBusqueda=todosPeriodos ? 'todos los períodos cargados' : `el período ${periodoSire}`;
   const mensajeSinResultados=()=>{
     switch(resumenBusqueda?.diagnostico){
-      case 'CONCILIACION_PENDIENTE':return 'Hay una propuesta pendiente de conciliación en SIRE Compras. Completa ese proceso allí y vuelve a buscar.';
-      case 'SIN_COMPRAS_CARGADAS':return `No hay comprobantes cargados en SIRE Compras para ${alcanceBusqueda} de esta empresa. Descarga o importa la propuesta allí y vuelve a buscar.`;
-      case 'SIN_FACTURAS_DISPONIBLES':return `Hay comprobantes cargados para ${alcanceBusqueda}, pero no hay facturas de compra disponibles. Revisa el tipo de comprobante y las exclusiones en SIRE Compras.`;
+      case 'SIN_COMPRAS_CARGADAS':return `No hay comprobantes cargados en la caché comercial para ${alcanceBusqueda} de esta empresa. Selecciona el período y pulsa Actualizar compras SUNAT para obtener la propuesta.`;
+      case 'SIN_FACTURAS_DISPONIBLES':return `Hay comprobantes cargados para ${alcanceBusqueda}, pero no hay facturas de compra disponibles en la caché comercial.`;
       case 'OTRO_PERIODO':return `No hay coincidencias en ${periodoSire}. Hay facturas coincidentes en: ${resumenBusqueda.periodos_con_coincidencias.join(', ')}. Activa Todos los períodos cargados para consultarlas.`;
-      default:return `No se encontraron facturas de compra no excluidas para esta búsqueda en ${alcanceBusqueda}. Revisa el dato ingresado y el período; si falta la propuesta, actualízala en SIRE Compras.`;
+      default:return `No se encontraron facturas para esta búsqueda en ${alcanceBusqueda}. Revisa el RUC y el período; pulsa Actualizar compras SUNAT para traer las compras más recientes.`;
     }
   };
   const guardar = async (event) => {
@@ -148,25 +189,31 @@ export default function AdminGreEditor({ detalle, backHost, idAnfitrion, idInvit
       </GreSection>
       {form.guia_motivo_id && !esCompra && <FormControlLabel control={<Checkbox checked={mostrarFacturas} disabled={documentos.length>0} onChange={(e)=>setVincularFacturas(e.target.checked)} sx={{color:palette.muted}} />} label="Vincular facturas de compra como sustento (opcional)" />}
       {mostrarFacturas && <GreSection icon={<Files size={15} />} title={esCompra ? "Facturas de proveedores" : "Facturas de compra de sustento (opcional)"}>
-        <Typography sx={{fontSize:12,color:palette.muted}}>Consulta las facturas ya cargadas en SIRE Compras de esta empresa. Si falta una propuesta, cárgala o actualízala allí antes de buscar.</Typography>
+        <PortalTokenStatus statusUrl={`${backHost}/${[...rutaGreComercial(idAnfitrion,idInvitado,documentoId),'compras','portal','sesion'].map(encodeURIComponent).join('/')}`}
+          generateUrl={`${backHost}/${[...rutaGreComercial(idAnfitrion,idInvitado,documentoId),'compras','portal','sesion'].map(encodeURIComponent).join('/')}`}
+          disabled={saving || actualizando} revision={selectorAbierto}/>
+        <Typography sx={{fontSize:12,color:palette.muted}}>Actualiza las compras del período desde SUNAT y busca las facturas en la caché comercial de esta empresa.</Typography>
+        <Box component="fieldset" disabled={actualizando} sx={{border:0,p:0,m:0,minWidth:0,display:'grid',gap:1}}>
         <Box sx={gridSx}>
-          <TextField type="month" label="Período SIRE" value={periodoSire} disabled={todosPeriodos} onChange={(e)=>cambiarBusqueda(setPeriodoSire,e.target.value)} size="small" InputLabelProps={{shrink:true}} />
-          <TextField label="Buscar por" select value={tipoBusqueda} onChange={(e)=>cambiarBusqueda(setTipoBusqueda,e.target.value)}><MenuItem value="ruc">RUC del proveedor</MenuItem><MenuItem value="proveedor">Nombre del proveedor</MenuItem><MenuItem value="comprobante">Serie y número de factura</MenuItem></TextField>
-          <FormControlLabel control={<Checkbox checked={todosPeriodos} onChange={(e)=>cambiarBusqueda(setTodosPeriodos,e.target.checked)} />} label="Todos los períodos cargados" />
+          <TextField type="month" label="Período SIRE" value={periodoSire} disabled={todosPeriodos || actualizando} onChange={(e)=>cambiarBusqueda(setPeriodoSire,e.target.value)} size="small" InputLabelProps={{shrink:true}} />
+          <TextField label="Buscar por" select disabled={actualizando} value={tipoBusqueda} onChange={(e)=>cambiarBusqueda(setTipoBusqueda,e.target.value)}><MenuItem value="ruc">RUC del proveedor</MenuItem><MenuItem value="proveedor">Nombre del proveedor</MenuItem><MenuItem value="comprobante">Serie y número de factura</MenuItem></TextField>
+          <FormControlLabel control={<Checkbox checked={todosPeriodos} disabled={actualizando} onChange={(e)=>cambiarBusqueda(setTodosPeriodos,e.target.checked)} />} label="Todos los períodos cargados" />
         </Box>
         <Box sx={{...gridSx,gridTemplateColumns:{xs:'minmax(0,1fr)',md:tipoBusqueda==='comprobante' ? 'minmax(0,1fr) minmax(0,1fr) auto' : 'minmax(0,1fr) auto'}}}>
           {tipoBusqueda==='comprobante' ? <><TextField label="Serie factura" placeholder="Ej. F001" value={serieBusqueda} onChange={(e)=>cambiarBusqueda(setSerieBusqueda,e.target.value.toUpperCase())} onKeyDown={enterBusqueda} inputProps={{maxLength:20}} /><TextField label="Número factura" placeholder="Ej. 123 o 00000123" value={numeroBusqueda} onChange={(e)=>cambiarBusqueda(setNumeroBusqueda,e.target.value)} onKeyDown={enterBusqueda} inputProps={{inputMode:'numeric',maxLength:30}} /></>
             : <TextField label={tipoBusqueda==='ruc' ? 'RUC proveedor' : 'Proveedor'} placeholder={tipoBusqueda==='ruc' ? 'Ej. 20123456789 (11 dígitos)' : 'Ej. Comercial del Norte'} value={buscar} onChange={(e)=>cambiarBusqueda(setBuscar,e.target.value)} onKeyDown={enterBusqueda} inputProps={{inputMode:tipoBusqueda==='ruc' ? 'numeric' : 'text',maxLength:tipoBusqueda==='ruc' ? 11 : 100}} />}
           <Button type="button" onClick={buscarFacturas} disabled={buscando} startIcon={<Search size={16} />} sx={{...buttonSx,minHeight:40}}>{buscando ? "Buscando..." : "Buscar facturas"}</Button>
         </Box>
+        </Box>
+        <Button type="button" onClick={actualizarCompras} disabled={actualizando || buscando || todosPeriodos} startIcon={actualizando ? <CircularProgress size={16} /> : <RefreshCw size={16} />} sx={{...buttonSx,justifySelf:'start',minHeight:40}}>{actualizando ? 'Actualizando compras...' : cargaActual?.estado==='CARGANDO' ? 'Consultar actualización' : 'Actualizar compras SUNAT'}</Button>
+        {mensajeCarga && <Alert severity={cargaActual?.estado==='COMPLETA' ? 'success' : 'info'}>{mensajeCarga}</Alert>}
+        {errorCarga && <Alert severity="error">{errorCarga}</Alert>}
+        {resumenBusqueda?.cargas?.map(carga=><Typography key={carga.id_carga} sx={{fontSize:11,color:palette.muted}}>Caché {carga.periodo}: {carga.cantidad_registros} comprobante(s) · Actualizada: {carga.fecha_activacion ? new Date(carga.fecha_activacion).toLocaleString('es-PE',{timeZone:'America/Lima'}) : '—'}</Typography>)}
         <Typography sx={{fontSize:11,color:palette.muted}}>{tipoBusqueda==='ruc' ? 'Ingresa solo el RUC de 11 dígitos, sin guiones ni espacios.' : tipoBusqueda==='proveedor' ? 'Ingresa una parte del nombre o razón social; mínimo dos letras.' : 'Escribe serie y número en sus campos. No necesitas completar los ceros iniciales del número.'}</Typography>
         {errorBusqueda && <Alert severity="error">{errorBusqueda}</Alert>}
         {busquedaRealizada && !resultados.length && <Alert severity="info">{mensajeSinResultados()}</Alert>}
         {busquedaRealizada && resultados.length>0 && <Typography sx={{fontSize:12,color:palette.text}}>{resultados.length} factura(s) encontrada(s) en {alcanceBusqueda}.{resumenBusqueda?.truncado ? ` Se muestran las primeras ${resumenBusqueda.limite} de ${resumenBusqueda.total}; precisa la búsqueda.` : ''}</Typography>}
-        {resultados.length>0 && <Box sx={{...scrollSx,maxHeight:260,overflowY:"auto",display:"grid",gap:1}}>{resultados.map((doc)=><Box key={`${doc.sire_periodo}-${doc.prov_doc}-${doc.doc_serie}-${doc.doc_numero}`} sx={{p:1,bgcolor:palette.surfaceAlt,borderRadius:1,display:"flex",gap:1,alignItems:"center"}}>
-          <Box sx={{flex:1,minWidth:0}}><Typography sx={{fontSize:13,fontWeight:700,overflowWrap:'anywhere'}}>{doc.doc_serie}-{doc.doc_numero} · {doc.prov_razon_social}</Typography><Typography sx={{fontSize:12,color:palette.muted,overflowWrap:'anywhere'}}>RUC {doc.prov_doc} · Emisión: {fechaGre(doc.fecha_emision)} · {doc.moneda} {doc.total}</Typography><Typography sx={{fontSize:11,color:palette.muted}}>Período de origen: {doc.periodo_origen || doc.sire_periodo}</Typography>{doc.otras_guias && <Typography sx={{fontSize:12,color:palette.warning}}>Ya incluida en: {doc.otras_guias}</Typography>}</Box>
-          <Button onClick={()=>agregarFactura(doc)} disabled={documentos.some((d)=>d.prov_doc===doc.prov_doc && d.doc_serie===doc.doc_serie && d.doc_numero===doc.doc_numero)} sx={buttonSx}>Agregar</Button>
-        </Box>)}</Box>}
+        {resultados.length>0 && <Button type="button" onClick={()=>setSelectorAbierto(true)} disabled={actualizando || buscando} startIcon={<Plus size={16}/>} sx={{...buttonSx,justifySelf:'start'}}>Seleccionar otra factura</Button>}
         <Divider sx={{borderColor:palette.borderSoft}} />
         {documentos.map((doc,index)=><Box key={index} sx={{...sectionSx,bgcolor:palette.surfaceAlt}}>
           <Box sx={{display:"flex",justifyContent:"space-between",alignItems:"center"}}><Typography sx={{fontSize:12,fontWeight:700}}>Factura {index+1} · {doc.origen_dato}</Typography><Button aria-label={`Quitar factura ${index+1}`} onClick={()=>quitarFactura(index)} sx={{...dangerButtonSx,minWidth:32,px:0.6}}><Trash2 size={16} /></Button></Box>
@@ -193,9 +240,12 @@ export default function AdminGreEditor({ detalle, backHost, idAnfitrion, idInvit
       {input("glosa","Observaciones",{multiline:true,minRows:2})}
     </Box>
     </Box>
+    <AdminGreCompraSelector open={selectorAbierto} facturas={resultados} documentos={documentos} unidades={catalogos?.unidades || []}
+      backHost={backHost} idAnfitrion={idAnfitrion} idInvitado={idInvitado} documentoId={documentoId}
+      onClose={()=>setSelectorAbierto(false)} onAccept={agregarProductosFactura}/>
     <Box sx={footerSx}>
       <Button onClick={onCancel} disabled={saving} startIcon={<X size={16} />} sx={{...buttonSx,minHeight:42}}>Cancelar</Button>
-      <Button type="submit" startIcon={<Save size={16} />} disabled={saving || !esquemaDisponible || !form.guia_motivo_id || !catalogos?.motivos?.length || (esCompra && !documentos.length) || !items.length} sx={primaryButtonSx}>{saving ? "Guardando..." : detalle ? `Guardar ${greComprobante(detalle)}` : "Guardar guía de remisión"}</Button>
+      <Button type="submit" startIcon={<Save size={16} />} disabled={saving || actualizando || !esquemaDisponible || !form.guia_motivo_id || !catalogos?.motivos?.length || (esCompra && !documentos.length) || !items.length} sx={primaryButtonSx}>{saving ? "Guardando..." : detalle ? `Guardar ${greComprobante(detalle)}` : "Guardar guía de remisión"}</Button>
     </Box>
   </Box>;
 }

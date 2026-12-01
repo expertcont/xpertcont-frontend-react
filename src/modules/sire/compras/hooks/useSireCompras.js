@@ -190,6 +190,7 @@ export default function useSireCompras() {
     }
   };
   return {
+    portalSesionUrl:valido && isAuthenticated ? sireComprasApi.sesionPortalUrl?.(urlContexto) : null,
     datos, cargando, accion, ocupado, error, mensaje, valido, contexto, revision, tokenSunat, tokenSire,
     idAnfitrion: params.id_anfitrion, periodo, documentoId, periodos, empresas, ejecutar, descargarXml, descargarXmlPortal: registro => descargarXml(registro, true), xmlEnCurso,
     actualizar: () => setRecarga(v => v + 1),
