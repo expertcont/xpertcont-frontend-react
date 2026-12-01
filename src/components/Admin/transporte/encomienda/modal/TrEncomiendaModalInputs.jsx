@@ -1,5 +1,5 @@
 import React from "react";
-import { Box, InputBase, Typography } from "@mui/material";
+import { Box, ButtonBase, InputBase, Typography } from "@mui/material";
 import { ChevronDown, ChevronUp } from "lucide-react";
 
 import palette from "../../../../../theme/palette";
@@ -948,7 +948,7 @@ export function SectionHeader({ icon, title }) {
   );
 }
 
-export function ChoiceGroup({ value, onChange, options = ["OFICINA", "CLIENTE"], inputRef, nextRef, compact = false }) {
+export function ChoiceGroup({ value, onChange, options = ["OFICINA", "CLIENTE"], inputRef, nextRef, compact = false, subtleFeedback = false }) {
   const normalizedOptions = options.map((option) => ({
     value: option.value || option,
     label: option.label || option,
@@ -1017,6 +1017,7 @@ export function ChoiceGroup({ value, onChange, options = ["OFICINA", "CLIENTE"],
         return (
           <Box
             key={option.value}
+            {...(subtleFeedback ? { component: ButtonBase, type: "button", tabIndex: -1, focusRipple: true } : {})}
             role="radio"
             aria-checked={selected}
             onClick={() => onChange(option.value)}
@@ -1046,6 +1047,10 @@ export function ChoiceGroup({ value, onChange, options = ["OFICINA", "CLIENTE"],
               "&:hover": {
                 color: porCobrarSelected ? palette.porCobrar : selected ? palette.onAccent : palette.text,
                 backgroundColor: porCobrarSelected ? palette.porCobrarSoft : selected ? palette.accent : palette.chip,
+                ...(subtleFeedback ? {
+                  borderColor: porCobrarSelected ? palette.porCobrar : palette.accent,
+                  backgroundColor: porCobrarSelected ? palette.porCobrarSoft : selected ? palette.accent : palette.accentSoft,
+                } : {}),
               },
             }}
           >

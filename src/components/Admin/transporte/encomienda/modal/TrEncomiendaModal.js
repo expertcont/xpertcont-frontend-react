@@ -249,8 +249,8 @@ export default function TrEncomiendaModal({
 
   // Orden de las flechas arriba/abajo: sigue el orden visual del formulario.
   //   1. Origen   : DNI, Nombres, Telefono, Dir facturacion, OFICINA/DOMICILIO, Zona, Direccion
-  //   2. Destino  : DNI, Nombres, Telefono, Destino, OFICINA/DOMICILIO, Zona, Direccion
-  //   3. Encomienda: Descripcion, Total, Condicion de pago, Hora de llegada, Placa, Grabar
+  //   2. Destinatario: DNI, Nombres, Telefono, OFICINA/DOMICILIO, Zona, Direccion
+  //   3. Encomienda: Destino, Placa, Descripcion, Total, Condicion de pago, Hora de llegada, Clave, Chofer, Grabar
   // Los campos condicionados se saltan solos: su ref.current queda en null.
   focusableRefs.length = 0;
   focusableRefs.push(
@@ -266,17 +266,17 @@ export default function TrEncomiendaModal({
     destinatarioDocRef,
     destinatarioNombreRef,
     destinatarioTelefonoRef,
-    rutaRef,
     destinatarioEntregaRef,
     destinatarioZonaRef,
     destinatarioDireccionRef,
     // 3. Encomienda
+    rutaRef,
+    placaRef,
     descripcionRef,
     ...(montosBloqueados ? [] : [totalRef]),
     condicionPagoRef,
     llegadaRef,
     contraRef,
-    placaRef,
     ...(montosBloqueados ? [] : [precioChoferRef]),
     grabarRef,
   );
@@ -490,8 +490,11 @@ export default function TrEncomiendaModal({
     }));
     setRutaPickerOpen(false);
     window.setTimeout(() => {
-      // El destino/agencia es el campo previo al selector OFICINA/DOMICILIO.
-      destinatarioEntregaRef.current?.focus();
+      // Si se escogio destino desde Zona, permite completar el domicilio primero.
+      const nextRef = draft.destinatario_entrega === "CLIENTE" && !draft.destinatario_zona
+        ? destinatarioZonaRef
+        : placaRef;
+      nextRef.current?.focus();
     }, 60);
   };
 
@@ -535,8 +538,8 @@ export default function TrEncomiendaModal({
     }));
     setPlacaPickerOpen(false);
     window.setTimeout(() => {
-      precioChoferRef.current?.focus();
-      precioChoferRef.current?.select?.();
+      descripcionRef.current?.focus();
+      descripcionRef.current?.select?.();
     }, 60);
   };
 
@@ -1637,6 +1640,12 @@ export default function TrEncomiendaModal({
       </Dialog>
       <RutaPickerModal
         open={rutaPickerOpen}
+        edicionProtegida={esEdicion}
+        valorActual={draft.id_ruta}
+        onKeep={() => {
+          setRutaPickerOpen(false);
+          window.setTimeout(() => placaRef.current?.focus(), 60);
+        }}
         rutas={rutasDisponibles}
         onClose={() => setRutaPickerOpen(false)}
         onSelect={seleccionarRuta}
@@ -1658,6 +1667,15 @@ export default function TrEncomiendaModal({
       {/* Modal de busqueda del catalogo mve_transplaca. */}
       <PlacaPickerModal
         open={placaPickerOpen}
+        edicionProtegida={esEdicion}
+        valorActual={draft.placa}
+        onKeep={() => {
+          setPlacaPickerOpen(false);
+          window.setTimeout(() => {
+            descripcionRef.current?.focus();
+            descripcionRef.current?.select?.();
+          }, 60);
+        }}
         placas={placasDisponibles}
         onClose={() => setPlacaPickerOpen(false)}
         onSelect={seleccionarPlaca}

@@ -1,17 +1,16 @@
 import React from "react";
-import { Box, Grid, IconButton, Typography } from "@mui/material";
-import { Package, Search, UserRound } from "lucide-react";
+import { Box, Button, Grid, IconButton, Typography } from "@mui/material";
+import { MapPin, Package, Search, Truck, UserRound } from "lucide-react";
 
 import palette from "../../../../../theme/palette";
 import {
-  PlacaField,
-  RutaField,
   ZonaField,
 } from "./TrEncomiendaModalFields";
 import {
   CaptureInput,
   ChoiceGroup,
   Field,
+  focusByArrow,
   MoneyStepper,
   SectionHeader,
   searchIconButtonSxColgado,
@@ -20,6 +19,7 @@ import {
 import {
   comprobanteDesdeDocumento,
   documentoTipoDesdeNumero,
+  destinoDesdeRuta,
 } from "./trEncomiendaModalUtils";
 import TimeWheelPicker from "./TimeWheelPicker";
 
@@ -36,6 +36,47 @@ const compactSectionSx = {
   ...sectionSx,
   p: { xs: 0.35, md: 0.4 },
 };
+
+function CapturePickerButton({ label, value, icon, inputRef, onOpen, onClear, disabled = false, pending = false }) {
+  return (
+    <Button
+      ref={inputRef}
+      type="button"
+      fullWidth
+      disabled={disabled}
+      aria-label={value ? `${label}: ${value}` : label}
+      aria-haspopup="dialog"
+      onClick={onOpen}
+      onKeyDown={(event) => {
+        if (focusByArrow(event, inputRef)) return;
+        if (event.key === "+") {
+          event.preventDefault();
+          onOpen();
+        }
+        if (event.key === "Backspace" || event.key === "Delete") {
+          event.preventDefault();
+          onClear?.();
+        }
+      }}
+      sx={{
+        minWidth: 0, minHeight: 40, height: "100%", px: 1, py: 0.7,
+        display: "flex", gap: 0.75, justifyContent: "flex-start",
+        border: `1px solid ${pending ? palette.warning : palette.border}`,
+        borderRadius: palette.radius.control,
+        backgroundColor: pending ? palette.warningSoft : palette.bg,
+        color: pending ? palette.warning : value ? palette.text : palette.accent,
+        textTransform: "none",
+        "&:hover": { backgroundColor: palette.accentSoft, borderColor: palette.accent },
+        "&.Mui-focusVisible": { outline: `2px solid ${palette.accent}`, outlineOffset: 1 },
+      }}
+    >
+      <Box component="span" sx={{ display: "flex", flexShrink: 0 }}>{icon}</Box>
+      <Typography component="span" sx={{ fontSize: "13px", fontWeight: 600, minWidth: 0, overflowWrap: "anywhere", textAlign: "left" }}>
+        {value || label}
+      </Typography>
+    </Button>
+  );
+}
 
 // Solo presentacion: el foco nativo identifica el bloque, sin interceptar teclas.
 function CaptureSection({ icon, title, editingLabel, slightlyHeavierInputs = false, children }) {
@@ -109,7 +150,7 @@ export default function TrEncomiendaModalSections({
   const rutaVisual = rutaSeleccionada || rutaEdicion;
   const montosBloqueados = !puedeEditarMontos;
   const nextRefDesdeDescripcion = montosBloqueados ? refs.condicionPagoRef : refs.totalRef;
-  const nextRefDesdePlaca = montosBloqueados ? refs.grabarRef : refs.precioChoferRef;
+  const nextRefDesdeContra = montosBloqueados ? refs.grabarRef : refs.precioChoferRef;
 
   return (
     <Box
@@ -248,6 +289,7 @@ export default function TrEncomiendaModalSections({
             <Field label="" labelWidth={0}>
               <Box sx={{ width: "100%", display: "flex" }}>
                 <ChoiceGroup
+                  subtleFeedback
                   value={draft.remitente_entrega}
                   inputRef={refs.remitenteEntregaRef}
                   nextRef={mostrarDireccionRemitente ? refs.remitenteZonaRef : refs.destinatarioDocRef}
@@ -340,41 +382,17 @@ export default function TrEncomiendaModalSections({
           </Grid>
           <Grid item xs={12}>
             <Field label="Telefono" labelWidth={104}>
-              <CaptureInput value={draft.destinatario_telefono} onChange={(value) => updateDraft("destinatario_telefono", value)} inputRef={refs.destinatarioTelefonoRef} nextRef={refs.rutaRef} placeholder="Celular" inputMode="numeric" pattern="[0-9]*" highlight align="left" />
+              <CaptureInput value={draft.destinatario_telefono} onChange={(value) => updateDraft("destinatario_telefono", value)} inputRef={refs.destinatarioTelefonoRef} nextRef={refs.destinatarioEntregaRef} placeholder="Celular" inputMode="numeric" pattern="[0-9]*" highlight align="left" />
             </Field>
-          </Grid>
-          <Grid item xs={12}>
-            {/* Destino se escoge desde rutas; se conserva id_ruta para guardar la operacion. */}
-            <Box sx={!rutaVisual?.id_ruta ? {
-              "& > div, & > div:focus-within": {
-                borderColor: palette.warning,
-                backgroundColor: palette.warningSoft,
-              },
-              "&& > div > [data-fixed-field-label]": { color: palette.warning },
-            } : undefined}>
-            <Field label="Destino *" labelWidth={104}>
-              <RutaField
-                ruta={rutaVisual}
-                onChange={limpiarRuta}
-                onOpen={() => setRutaPickerOpen(true)}
-                inputRef={refs.rutaRef}
-                nextRef={refs.destinatarioEntregaRef}
-              />
-            </Field>
-            {!rutaVisual?.id_ruta && (
-              <Typography sx={{ color: palette.warning, fontSize: "11px", px: 0.9, pt: 0.25 }}>
-                Obligatorio: escoge el destino.
-              </Typography>
-            )}
-            </Box>
           </Grid>
           <Grid item xs={12}>
             <Field label="" labelWidth={0}>
               <Box sx={{ width: "100%", display: "flex" }}>
                 <ChoiceGroup
+                  subtleFeedback
                   value={draft.destinatario_entrega}
                   inputRef={refs.destinatarioEntregaRef}
-                  nextRef={draft.destinatario_entrega === "CLIENTE" ? refs.destinatarioZonaRef : refs.descripcionRef}
+                  nextRef={draft.destinatario_entrega === "CLIENTE" ? refs.destinatarioZonaRef : refs.rutaRef}
                   options={[
                     { value: "OFICINA", label: "OFICINA" },
                     { value: "CLIENTE", label: "DOMICILIO" },
@@ -398,7 +416,7 @@ export default function TrEncomiendaModalSections({
                   <ZonaField
                     value={draft.destinatario_zona}
                     onClear={() => updateDraft("destinatario_zona", "")}
-                    onOpen={() => setZonaPickerOpen("destinatario")}
+                    onOpen={() => rutaVisual?.id_ruta ? setZonaPickerOpen("destinatario") : setRutaPickerOpen(true)}
                     inputRef={refs.destinatarioZonaRef}
                     nextRef={refs.destinatarioDireccionRef}
                     placeholder="Escoger zona"
@@ -411,7 +429,7 @@ export default function TrEncomiendaModalSections({
                     value={draft.destinatario_direccion}
                     onChange={(value) => updateDraft("destinatario_direccion", String(value || "").toUpperCase())}
                     inputRef={refs.destinatarioDireccionRef}
-                    nextRef={refs.descripcionRef}
+                    nextRef={refs.rutaRef}
                     placeholder="Direccion si recibe en casa"
                     align="left"
                   />
@@ -424,8 +442,38 @@ export default function TrEncomiendaModalSections({
 
       <CaptureSection icon={<Package size={15} />} title="3. Encomienda" editingLabel="Editando encomienda">
         <Grid container columnSpacing={0.65} rowSpacing={0.35}>
+          <Grid item xs={6}>
+            <CapturePickerButton
+              label="Destino"
+              value={rutaVisual ? destinoDesdeRuta(rutaVisual) : ""}
+              icon={<MapPin size={16} />}
+              inputRef={refs.rutaRef}
+              onOpen={() => setRutaPickerOpen(true)}
+              onClear={esEdicion ? undefined : limpiarRuta}
+              pending={!rutaVisual?.id_ruta}
+              disabled={soloLectura}
+            />
+          </Grid>
+          <Grid item xs={6}>
+            <CapturePickerButton
+              label="Placa"
+              value={draft.placa}
+              icon={<Truck size={16} />}
+              inputRef={refs.placaRef}
+              onOpen={() => setPlacaPickerOpen(true)}
+              onClear={esEdicion ? undefined : () => updateDraft("placa", "")}
+              disabled={soloLectura}
+            />
+          </Grid>
+          {!rutaVisual?.id_ruta && (
+            <Grid item xs={12}>
+              <Typography sx={{ color: palette.warning, fontSize: "11px", px: 0.9, pt: 0.25 }}>
+                Obligatorio: escoge el destino.
+              </Typography>
+            </Grid>
+          )}
           <Grid item xs={12}>
-            <Field label="DESC" labelWidth={32} controlHeight={40}>
+            <Field label="DESCRIPCION" labelWidth={104} controlHeight={40}>
               <CaptureInput
                 value={draft.descripcion}
                 onChange={(value) => updateDraft("descripcion", String(value || "").toUpperCase())}
@@ -433,7 +481,7 @@ export default function TrEncomiendaModalSections({
                 nextRef={nextRefDesdeDescripcion}
                 placeholder="Paquete, sobre, caja..."
                 prominent
-                align="right"
+                align="left"
               />
             </Field>
           </Grid>
@@ -454,6 +502,7 @@ export default function TrEncomiendaModalSections({
           <Grid item xs={12}>
             <Field label="" tall labelWidth={0}>
               <ChoiceGroup
+                subtleFeedback
                 value={draft.condicion_pago}
                 inputRef={refs.condicionPagoRef}
                 nextRef={refs.llegadaRef}
@@ -484,26 +533,10 @@ export default function TrEncomiendaModalSections({
                 value={draft.contra}
                 onChange={(value) => updateDraft("contra", String(value || "").toUpperCase())}
                 inputRef={refs.contraRef}
-                nextRef={refs.placaRef}
+                nextRef={nextRefDesdeContra}
                 placeholder="Contraseña"
                 type="password"
                 align="center"
-              />
-            </Field>
-          </Grid>
-          <Grid item xs={6} sx={{
-            position: "relative",
-            "& .MuiInputBase-root": { position: "absolute", left: (theme) => `calc(48px + ${theme.spacing(0.65)})`, right: 8, top: 0, bottom: 0, width: "auto" },
-            "& .MuiInputBase-root input": { fontSize: { xs: "18px", md: "16px" }, fontWeight: 600, textAlign: "left" },
-          }}>
-            <Field label="" labelWidth={0} controlHeight={34}>
-              {/* Placa admite escritura manual; + o camion abren el catalogo mve_transplaca. */}
-              <PlacaField
-                value={draft.placa}
-                onChange={(value) => updateDraft("placa", value)}
-                onOpen={() => setPlacaPickerOpen(true)}
-                inputRef={refs.placaRef}
-                nextRef={nextRefDesdePlaca}
               />
             </Field>
           </Grid>
