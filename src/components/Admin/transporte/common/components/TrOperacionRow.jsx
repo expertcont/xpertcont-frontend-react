@@ -1019,14 +1019,14 @@ function TrOperacionRow({
         }}
       >
         <Box sx={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 0.75, minWidth: 0, flex: "1 1 260px" }}>
-          <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, color: palette.text, fontSize: "11px", fontWeight: "1000 !important", fontVariationSettings: '"wght" 1000', WebkitTextStroke: "0.12px currentColor", textTransform: "uppercase", letterSpacing: "0.5px", mr: 0.5 }}>
+          <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, color: esEncomienda && esPorCobrar ? palette.porCobrar : palette.text, fontSize: "11px", fontWeight: "1000 !important", fontVariationSettings: '"wght" 1000', WebkitTextStroke: "0.12px currentColor", textTransform: "uppercase", letterSpacing: "0.5px", mr: 0.5 }}>
             <MapPin size={13} />
             {
             //row.nombre_ruta
             nombreDestinoRuta(row)
             }
           </Box>
-          <Box sx={{ display: "inline-flex", alignItems: "center", gap: 0.45, minWidth: 0, color: palette.muted, fontSize: "12px" }}>
+          <Box sx={{ display: "inline-flex", alignItems: "center", gap: 0.45, minWidth: 0, color: esEncomienda && esPorCobrar ? palette.porCobrar : palette.muted, fontSize: "12px" }}>
             {esEncomienda && <Package size={13} style={{ color: palette.accent, flexShrink: 0 }} />}
             <Typography component="span" sx={{ color: "inherit", fontSize: "inherit", minWidth: 0 }} noWrap>
               {row.servicioLabel}
@@ -1046,17 +1046,17 @@ function TrOperacionRow({
             minWidth: 0,
             width: { xs: "100%", sm: "auto" },
             maxWidth: { xs: "100%", sm: "46%" },
-            color: palette.muted,
+            color: esEncomienda && esPorCobrar ? palette.porCobrar : palette.muted,
           }}
         >
           {esEncomienda && fechaHoraOperacion && (
-            <Box sx={{ display: "inline-flex", alignItems: "center", gap: 0.45, color: palette.muted, fontSize: "12px", fontWeight: 650, whiteSpace: "nowrap" }}>
+            <Box sx={{ display: "inline-flex", alignItems: "center", gap: 0.45, color: esEncomienda && esPorCobrar ? palette.porCobrar : palette.muted, fontSize: "12px", fontWeight: 650, whiteSpace: "nowrap" }}>
               <Calendar size={13} />
               {fechaHoraOperacion}
             </Box>
           )}
           <UserPen size={14} style={{ flexShrink: 0 }} />
-          <Typography sx={{ color: palette.muted, fontSize: "12.5px", minWidth: 0 }} noWrap>
+          <Typography sx={{ color: esEncomienda && esPorCobrar ? palette.porCobrar : palette.muted, fontSize: "12.5px", minWidth: 0 }} noWrap>
             {row.autor}
           </Typography>
         </Box>
