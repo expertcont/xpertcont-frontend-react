@@ -94,7 +94,7 @@ export const crearDraft = (operacion, periodoTrabajo, fechaOperacion) => {
     punto_venta_dest_nombre: operacion?.punto_venta_dest_nombre || operacion?.punto_venta_destino_nombre || operacion?.destino_nombre || "",
     placa: operacion?.placa || "",
     descripcion: operacion?.descripcion || "",
-    r_monto_total: operacion?.r_monto_total || operacion?.precio_neto || "",
+    r_monto_total: operacion?.r_monto_total || operacion?.precio_neto || "0.00",
     precio_chofer: operacion?.precio_chofer || "",
     condicion_pago: normalizarCondicionPago(operacion?.condicion_pago || operacion?.numero_rdi),
     contra: operacion?.contra || "",

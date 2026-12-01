@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef } from "react";
-import { Box, Popover, Typography } from "@mui/material";
-import { CornerDownLeft, Timer } from "lucide-react";
+import { Box, ButtonBase, Popover, Typography } from "@mui/material";
+import { ChevronDown, CornerDownLeft, Timer } from "lucide-react";
 
 import palette from "../../../../../theme/palette";
 import { focusByArrow } from "./TrEncomiendaModalInputs";
@@ -66,6 +66,7 @@ export default function TimeWheelPicker({
   inputRef,
   nextRef,
   alignValueLeft = false,
+  valueFontSize,
 }) {
   const rootRef = useRef(null);
   const panelRef = useRef(null);
@@ -545,33 +546,47 @@ export default function TimeWheelPicker({
   return (
     <Box sx={{ width: "100%", display: "flex", flexDirection: "column", gap: 0.35 }}>
       <Box
+        component={ButtonBase}
+        type="button"
         ref={rootRef}
         tabIndex={0}
+        aria-label={`Hora de llegada: ${displayValue}`}
+        aria-haspopup="dialog"
+        aria-expanded={expanded}
         onKeyDown={handleKeyDown}
         onFocus={handleFocus}
-        onClick={() => rootRef.current?.focus()}
+        onClick={() => { rootRef.current?.focus(); handleFocus(); }}
         sx={{
           width: "100%",
+          display: "block",
+          minHeight: 40,
           alignSelf: "stretch",
           outline: "none",
           color: palette.text,
-          cursor: "default",
+          cursor: "pointer",
+          backgroundColor: palette.bg,
+          border: `1px solid ${palette.border}`,
+          borderRadius: palette.radius.control,
           transition: "border-color .18s ease, background-color .18s ease, box-shadow .18s ease",
-          "&:focus-visible": {
-            boxShadow: "none",
+          "&:hover": { borderColor: "#4c8cbf", backgroundColor: palette.accentSoft },
+          "&:focus": {
+            borderColor: "#4c8cbf",
+            outline: "2px solid #4c8cbf",
+            outlineOffset: 1,
+            backgroundColor: `color-mix(in srgb, #4c8cbf 14%, ${palette.bg})`,
           },
+          "& .MuiTouchRipple-child": { backgroundColor: "#9bd3ff" },
         }}
       >
         <Box
           sx={{
             position: "relative",
-            minHeight: 34,
+            minHeight: 38,
             display: "grid",
             gridTemplateColumns: alignValueLeft ? "40px minmax(0, 1fr) auto" : "1fr auto 1fr",
             alignItems: "center",
             gap: 1,
-            backgroundColor: palette.bg,
-            boxShadow: `inset 0 1px 0 ${palette.borderSoft}, inset 0 -1px 0 ${palette.borderSoft}`,
+            backgroundColor: "transparent",
             borderRadius: 0.75,
             py: 0.15,
             overflow: "hidden",
@@ -586,8 +601,7 @@ export default function TimeWheelPicker({
               height: { xs: 34, md: 28 },
               borderRadius: palette.radius.control,
               color: palette.accent,
-              backgroundColor: palette.accentSoft,
-              border: `1px solid ${palette.border}`,
+              backgroundColor: "transparent",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
@@ -603,7 +617,7 @@ export default function TimeWheelPicker({
           <Typography
             sx={{
               color: palette.text,
-              fontSize: alignValueLeft ? { xs: "18px", md: "16px" } : { xs: "19px", md: "17px" },
+              fontSize: valueFontSize || (alignValueLeft ? { xs: "18px", md: "16px" } : { xs: "19px", md: "17px" }),
               fontWeight: 950,
               fontVariantNumeric: "tabular-nums",
               lineHeight: 1,
@@ -625,9 +639,13 @@ export default function TimeWheelPicker({
                 opacity: 0.95,
                 textTransform: "none",
                 lineHeight: 1,
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 0.5,
               }}
             >
               {label}
+              <ChevronDown size={14} aria-hidden="true" />
             </Typography>
           )}
         </Box>

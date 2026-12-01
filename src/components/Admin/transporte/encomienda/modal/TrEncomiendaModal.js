@@ -250,7 +250,7 @@ export default function TrEncomiendaModal({
   // Orden de las flechas arriba/abajo: sigue el orden visual del formulario.
   //   1. Origen   : DNI, Nombres, Telefono, Dir facturacion, OFICINA/DOMICILIO, Zona, Direccion
   //   2. Destinatario: DNI, Nombres, Telefono, OFICINA/DOMICILIO, Zona, Direccion
-  //   3. Encomienda: Destino, Placa, Descripcion, Total, Condicion de pago, Hora de llegada, Clave, Chofer, Grabar
+  //   3. Encomienda: Destino, Placa, Descripcion, Total, Condicion de pago, Hora de llegada, Chofer, Clave, Grabar
   // Los campos condicionados se saltan solos: su ref.current queda en null.
   focusableRefs.length = 0;
   focusableRefs.push(
@@ -276,8 +276,8 @@ export default function TrEncomiendaModal({
     ...(montosBloqueados ? [] : [totalRef]),
     condicionPagoRef,
     llegadaRef,
-    contraRef,
     ...(montosBloqueados ? [] : [precioChoferRef]),
+    contraRef,
     grabarRef,
   );
 
@@ -414,7 +414,7 @@ export default function TrEncomiendaModal({
       punto_venta_dest_nombre: item.punto_venta_dest_nombre || item.punto_venta_destino_nombre || item.destino_nombre || "",
       placa: item.placa || "",
       descripcion: String(item.descripcion || "").toUpperCase(),
-      r_monto_total: item.r_monto_total || item.precio_neto || "",
+      r_monto_total: item.r_monto_total || item.precio_neto || "0.00",
       condicion_pago: normalizarCondicionPago(item.condicion_pago || item.numero_rdi),
       contra: item.contra || "",
       llegada_aprox: prev.llegada_aprox || toTimePlusHours(2),
@@ -468,11 +468,29 @@ export default function TrEncomiendaModal({
     fontSize: "13px",
     fontWeight: 800,
     boxShadow: "0 10px 24px rgba(0,0,0,0.22)",
+    position: "relative",
+    overflow: "hidden",
+    "&::before": {
+      content: '""', position: "absolute", inset: 0,
+      backgroundColor: "#9bd3ff", opacity: 0.28,
+      transform: "scaleX(0)", transformOrigin: "center",
+      transition: "transform 220ms ease-out", pointerEvents: "none",
+    },
+    "&:focus:not([aria-disabled='true'])": {
+      backgroundColor: "#386d9a",
+      color: "#ffffff",
+      borderColor: "#4c8cbf",
+      outline: "2px solid #4c8cbf",
+      outlineOffset: 1,
+      "&::before": { transform: "scaleX(1)" },
+    },
+    "@media (prefers-reduced-motion: reduce)": { "&::before": { transition: "none" } },
   };
   const zonasOrigen = zonasDisponibles.filter((zona) => zona.id_punto_venta === draft.id_punto_venta);
   const zonasDestino = zonasDisponibles.filter((zona) => zona.id_punto_venta === draft.id_punto_venta_dest);
 
   const seleccionarRuta = (ruta) => {
+    if (esEdicion || soloLectura) return;
     if (puntoVentaOrigen && ruta.id_punto_venta !== puntoVentaOrigen) {
       setError("La ruta seleccionada no corresponde al punto de venta operativo.");
       return;
@@ -532,6 +550,7 @@ export default function TrEncomiendaModal({
 
   // Al escoger una placa solo se graba la PK textual en mve_transventa.placa.
   const seleccionarPlaca = (item) => {
+    if (esEdicion || soloLectura) return;
     setDraft((prev) => ({
       ...prev,
       placa: item.placa || "",
@@ -1640,7 +1659,7 @@ export default function TrEncomiendaModal({
       </Dialog>
       <RutaPickerModal
         open={rutaPickerOpen}
-        edicionProtegida={esEdicion}
+        edicionProtegida={esEdicion || Boolean(draft.id_ruta)}
         valorActual={draft.id_ruta}
         onKeep={() => {
           setRutaPickerOpen(false);
@@ -1667,7 +1686,7 @@ export default function TrEncomiendaModal({
       {/* Modal de busqueda del catalogo mve_transplaca. */}
       <PlacaPickerModal
         open={placaPickerOpen}
-        edicionProtegida={esEdicion}
+        edicionProtegida={esEdicion || Boolean(draft.placa)}
         valorActual={draft.placa}
         onKeep={() => {
           setPlacaPickerOpen(false);

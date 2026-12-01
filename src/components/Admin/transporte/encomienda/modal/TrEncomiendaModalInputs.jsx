@@ -1,5 +1,5 @@
 import React from "react";
-import { Box, ButtonBase, InputBase, Typography } from "@mui/material";
+import { Box, Button, InputBase, Typography } from "@mui/material";
 import { ChevronDown, ChevronUp } from "lucide-react";
 
 import palette from "../../../../../theme/palette";
@@ -17,7 +17,7 @@ export const fieldSx = {
   fontSize: "13px",
   transition: "border-color .18s ease, background-color .18s ease",
   "&:focus-within": {
-    borderColor: palette.accent,
+    borderColor: `var(--encomienda-focus-border, ${palette.accent})`,
     backgroundColor: palette.surfaceAlt,
   },
 };
@@ -126,6 +126,7 @@ const focusControl = (ref) => {
 export function Field({ label, icon, children, labelWidth = "auto", tall = false, controlHeight, plain = false, sinBorde = false }) {
   return (
     <Box
+      data-capture-field={plain ? undefined : ""}
       sx={{
         ...(plain ? {
           minHeight: controlHeight || (tall ? 35 : fieldSx.minHeight),
@@ -140,7 +141,7 @@ export function Field({ label, icon, children, labelWidth = "auto", tall = false
       }}
     >
       {icon && (
-        <Box sx={{ color: palette.muted, display: "flex", alignItems: "center", mr: 0.55 }}>
+        <Box data-fixed-field-icon sx={{ color: palette.muted, display: "flex", alignItems: "center", mr: 0.55 }}>
           {icon}
         </Box>
       )}
@@ -1008,6 +1009,21 @@ export function ChoiceGroup({ value, onChange, options = ["OFICINA", "CLIENTE"],
         "&:focus-visible": {
           boxShadow: `0 0 0 2px ${palette.accent}`,
         },
+        ...(subtleFeedback ? {
+          "&:focus-within": {
+            boxShadow: "none",
+            outline: "2px solid #4c8cbf",
+            outlineOffset: 1,
+          },
+          "&:focus-within > [role='radio'][aria-checked='true']": {
+            backgroundColor: "var(--choice-focus-bg)",
+            color: "var(--choice-focus-text)",
+            borderColor: "var(--choice-focus-border)",
+          },
+          "&:focus-within > [role='radio'][aria-checked='true']::before": {
+            transform: "scaleX(1)",
+          },
+        } : {}),
       }}
     >
       {normalizedOptions.map((option, index) => {
@@ -1017,7 +1033,7 @@ export function ChoiceGroup({ value, onChange, options = ["OFICINA", "CLIENTE"],
         return (
           <Box
             key={option.value}
-            {...(subtleFeedback ? { component: ButtonBase, type: "button", tabIndex: -1, focusRipple: true } : {})}
+            {...(subtleFeedback ? { component: Button, type: "button", tabIndex: -1, centerRipple: true, disableRipple: false, disableTouchRipple: false } : {})}
             role="radio"
             aria-checked={selected}
             onClick={() => onChange(option.value)}
@@ -1044,6 +1060,29 @@ export function ChoiceGroup({ value, onChange, options = ["OFICINA", "CLIENTE"],
               minWidth: 0,
               boxShadow: selected ? palette.shadowSoft : "none",
               transition: "all .16s ease",
+              ...(subtleFeedback ? {
+                "--choice-focus-bg": porCobrarSelected ? palette.porCobrarSoft : "#386d9a",
+                "--choice-focus-text": porCobrarSelected ? palette.porCobrar : "#ffffff",
+                "--choice-focus-border": porCobrarSelected ? palette.porCobrar : "#4c8cbf",
+                position: "relative",
+                overflow: "hidden",
+                textTransform: "none",
+                "&::before": {
+                  content: '""',
+                  position: "absolute",
+                  inset: 0,
+                  backgroundColor: porCobrarSelected ? palette.porCobrar : "#9bd3ff",
+                  opacity: porCobrarSelected ? 0.12 : 0.28,
+                  transform: "scaleX(0)",
+                  transformOrigin: "center",
+                  transition: "transform 220ms ease-out",
+                  pointerEvents: "none",
+                },
+                "& .MuiTouchRipple-rippleVisible": { opacity: 0.45 },
+                "@media (prefers-reduced-motion: reduce)": {
+                  "&::before": { transition: "none" },
+                },
+              } : {}),
               "&:hover": {
                 color: porCobrarSelected ? palette.porCobrar : selected ? palette.onAccent : palette.text,
                 backgroundColor: porCobrarSelected ? palette.porCobrarSoft : selected ? palette.accent : palette.chip,

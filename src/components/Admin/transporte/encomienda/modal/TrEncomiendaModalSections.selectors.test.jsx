@@ -26,6 +26,7 @@ test("los botones abren los selectores existentes sin modificar el borrador ni e
   const props = createProps();
   const submit = jest.fn();
   render(<form onSubmit={submit}><TrEncomiendaModalSections {...props} /></form>);
+  expect(screen.getByDisplayValue("0.00")).toHaveValue(0);
   fireEvent.click(screen.getByRole("button", { name: "Destino" }));
   fireEvent.click(screen.getByRole("button", { name: "Placa" }));
   expect(props.setRutaPickerOpen).toHaveBeenCalledWith(true);
@@ -84,4 +85,35 @@ test("en edicion Backspace y Delete no borran el destino ni la placa guardados",
   fireEvent.keyDown(screen.getByRole("button", { name: "Placa: ABC-123" }), { key: "Backspace" });
   expect(props.limpiarRuta).not.toHaveBeenCalled();
   expect(props.updateDraft).not.toHaveBeenCalled();
+});
+
+test("en edicion los valores son legibles pero clic, Enter y mas no permiten cambiarlos", () => {
+  const props = createProps();
+  const draft = { ...props.draft, id_ruta: "R1", nombre_ruta: "LIMA - JULIACA", placa: "ABC-123" };
+  render(<TrEncomiendaModalSections {...props} draft={draft} esEdicion />);
+  const destino = screen.getByRole("button", { name: "Destino: JULIACA" });
+  const placa = screen.getByRole("button", { name: "Placa: ABC-123" });
+  expect(destino).toHaveAttribute("aria-disabled", "true");
+  expect(placa).toHaveAttribute("aria-disabled", "true");
+  fireEvent.click(destino);
+  fireEvent.click(placa);
+  fireEvent.keyDown(destino, { key: "+" });
+  fireEvent.keyDown(placa, { key: "+" });
+  fireEvent.keyDown(destino, { key: "Enter" });
+  expect(placa).toHaveFocus();
+  fireEvent.keyDown(placa, { key: "Enter" });
+  expect(props.refs.descripcionRef.current).toHaveFocus();
+  expect(props.setRutaPickerOpen).not.toHaveBeenCalled();
+  expect(props.setPlacaPickerOpen).not.toHaveBeenCalled();
+  expect(props.updateDraft).not.toHaveBeenCalled();
+});
+
+test.each([
+  [undefined, "0.00"],
+  [{}, "0.00"],
+  [{ r_monto_total: "" }, "0.00"],
+  [{ r_monto_total: "25.50" }, "25.50"],
+  [{ precio_neto: "12.00" }, "12.00"],
+])("el total inicial muestra cero o conserva el importe existente: %j", (operacion, expected) => {
+  expect(crearDraft(operacion, "2026-11", "2026-11-30").r_monto_total).toBe(expected);
 });

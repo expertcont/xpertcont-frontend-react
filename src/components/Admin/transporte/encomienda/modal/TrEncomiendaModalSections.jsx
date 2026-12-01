@@ -37,18 +37,26 @@ const compactSectionSx = {
   p: { xs: 0.35, md: 0.4 },
 };
 
-function CapturePickerButton({ label, value, icon, inputRef, onOpen, onClear, disabled = false, pending = false }) {
+function CapturePickerButton({ label, value, icon, inputRef, nextRef, onOpen, onClear, disabled = false, readOnly = false, pending = false }) {
   return (
     <Button
       ref={inputRef}
       type="button"
       fullWidth
       disabled={disabled}
+      aria-disabled={disabled || readOnly}
+      disableRipple={readOnly}
       aria-label={value ? `${label}: ${value}` : label}
       aria-haspopup="dialog"
-      onClick={onOpen}
+      onClick={readOnly ? undefined : onOpen}
       onKeyDown={(event) => {
+        if (disabled) return;
         if (focusByArrow(event, inputRef)) return;
+        if (readOnly) {
+          if (["Enter", " ", "+", "Backspace", "Delete"].includes(event.key)) event.preventDefault();
+          if (event.key === "Enter") nextRef?.current?.focus();
+          return;
+        }
         if (event.key === "+") {
           event.preventDefault();
           onOpen();
@@ -66,8 +74,29 @@ function CapturePickerButton({ label, value, icon, inputRef, onOpen, onClear, di
         backgroundColor: pending ? palette.warningSoft : palette.bg,
         color: pending ? palette.warning : value ? palette.text : palette.accent,
         textTransform: "none",
-        "&:hover": { backgroundColor: palette.accentSoft, borderColor: palette.accent },
-        "&.Mui-focusVisible": { outline: `2px solid ${palette.accent}`, outlineOffset: 1 },
+        overflow: "hidden",
+        "&::before": {
+          content: '""', position: "absolute", inset: 0,
+          backgroundColor: "#9bd3ff", opacity: 0.28,
+          transform: "scaleX(0)", transformOrigin: "center",
+          transition: "transform 220ms ease-out", pointerEvents: "none",
+        },
+        "&.Mui-disabled": {
+          opacity: 1,
+          color: pending ? palette.warning : value ? palette.text : palette.accent,
+          backgroundColor: pending ? palette.warningSoft : palette.bg,
+          borderColor: pending ? palette.warning : palette.border,
+        },
+        "&:hover": readOnly ? {} : { backgroundColor: palette.accentSoft, borderColor: palette.accent },
+        "&:focus": {
+          backgroundColor: readOnly ? (pending ? palette.warningSoft : palette.bg) : "#386d9a",
+          color: readOnly ? (pending ? palette.warning : palette.text) : "#ffffff",
+          borderColor: "var(--encomienda-focus-border)",
+          outline: "2px solid var(--encomienda-focus-border)", outlineOffset: 1,
+          "&::before": { transform: readOnly ? "scaleX(0)" : "scaleX(1)" },
+        },
+        "& .MuiTouchRipple-child": { backgroundColor: "#9bd3ff" },
+        "@media (prefers-reduced-motion: reduce)": { "&::before": { transition: "none" } },
       }}
     >
       <Box component="span" sx={{ display: "flex", flexShrink: 0 }}>{icon}</Box>
@@ -79,7 +108,7 @@ function CapturePickerButton({ label, value, icon, inputRef, onOpen, onClear, di
 }
 
 // Solo presentacion: el foco nativo identifica el bloque, sin interceptar teclas.
-function CaptureSection({ icon, title, editingLabel, slightlyHeavierInputs = false, children }) {
+function CaptureSection({ icon, title, slightlyHeavierInputs = false, children }) {
   return (
     <Box sx={{
       mb: 2,
@@ -100,7 +129,6 @@ function CaptureSection({ icon, title, editingLabel, slightlyHeavierInputs = fal
       "&:focus-within": {
         outlineColor: palette.accent,
         "& > [data-capture-heading]": { backgroundColor: palette.accentSoft },
-        "& > [data-capture-heading] > [data-capture-status]": { visibility: "visible" },
       },
     }}>
       <Box data-capture-heading sx={{
@@ -108,12 +136,6 @@ function CaptureSection({ icon, title, editingLabel, slightlyHeavierInputs = fal
         gap: 0.5, px: 0.5, borderRadius: `${palette.radius.listCard} ${palette.radius.listCard} 0 0`,
       }}>
         <SectionHeader icon={icon} title={title} />
-        <Typography data-capture-status sx={{
-          visibility: "hidden", color: palette.text, fontSize: "10px",
-          fontWeight: 700, whiteSpace: "nowrap", flexShrink: 0,
-        }}>
-          {editingLabel}
-        </Typography>
       </Box>
       <Box sx={compactSectionSx}>{children}</Box>
     </Box>
@@ -150,11 +172,25 @@ export default function TrEncomiendaModalSections({
   const rutaVisual = rutaSeleccionada || rutaEdicion;
   const montosBloqueados = !puedeEditarMontos;
   const nextRefDesdeDescripcion = montosBloqueados ? refs.condicionPagoRef : refs.totalRef;
-  const nextRefDesdeContra = montosBloqueados ? refs.grabarRef : refs.precioChoferRef;
+  const nextRefDesdeLlegada = montosBloqueados ? refs.contraRef : refs.precioChoferRef;
 
   return (
     <Box
       sx={{
+        "--encomienda-focus-border": "#4c8cbf",
+        "& [data-capture-field]:has(input:focus:not(:disabled):not([readonly]), textarea:focus:not(:disabled):not([readonly]))": {
+          backgroundColor: "color-mix(in srgb, #9bd3ff 28%, #386d9a)",
+          borderColor: "#4c8cbf",
+          color: "#ffffff",
+          boxShadow: "inset 0 0 0 1px #4c8cbf",
+          "& .MuiInputBase-root": { backgroundColor: "transparent", color: "#ffffff" },
+          "& input, & textarea": { color: "#ffffff", WebkitTextFillColor: "#ffffff", caretColor: "#ffffff" },
+          "& input::placeholder, & textarea::placeholder": { color: "#e2f1ff", WebkitTextFillColor: "#e2f1ff", opacity: 1 },
+          "& [data-fixed-field-label]": { color: "#e2f1ff" },
+          "& [data-fixed-field-icon], & [data-fixed-field-icon] svg, & [data-fixed-field-icon] .MuiTypography-root": { color: "#e2f1ff" },
+          "& [data-fixed-field-label] + div": { borderLeftColor: "rgba(255,255,255,0.3)" },
+          "& .MuiIconButton-root:not(.Mui-disabled)": { color: "#e2f1ff" },
+        },
         px: { xs: 0.7, md: 0.85 },
         pt: 0.75,
         pb: 0.75,
@@ -222,7 +258,7 @@ export default function TrEncomiendaModalSections({
         </Typography>
       )}
       <Box sx={soloLectura ? { pointerEvents: "none", opacity: 0.82 } : undefined}>
-      <CaptureSection icon={<UserRound size={15} />} title="1. Remitente" editingLabel="Editando remitente" slightlyHeavierInputs>
+      <CaptureSection icon={<UserRound size={15} />} title="1. Remitente" slightlyHeavierInputs>
         <Grid container columnSpacing={0.65} rowSpacing={0.35}>
           <Grid item xs={12}>
             <Field label="DNI / RUC" labelWidth={104} controlHeight={40}>
@@ -268,7 +304,7 @@ export default function TrEncomiendaModalSections({
           </Grid>
           <Grid item xs={12}>
             <Field label="Telefono" labelWidth={104}>
-              <CaptureInput value={draft.cliente_telefono} onChange={(value) => updateDraft("cliente_telefono", value)} inputRef={refs.remitenteTelefonoRef} nextRef={remitenteEsEmpresa ? refs.clienteDireccionFactRef : refs.remitenteEntregaRef} placeholder="Celular" inputMode="numeric" pattern="[0-9]*" highlight align="left" />
+              <CaptureInput value={draft.cliente_telefono} onChange={(value) => updateDraft("cliente_telefono", value)} inputRef={refs.remitenteTelefonoRef} nextRef={remitenteEsEmpresa ? refs.clienteDireccionFactRef : refs.remitenteEntregaRef} placeholder="Celular" inputMode="numeric" pattern="[0-9]*" prominent prominentSize="14px" highlight align="left" />
             </Field>
           </Grid>
           {remitenteEsEmpresa && (
@@ -342,7 +378,7 @@ export default function TrEncomiendaModalSections({
         </Grid>
       </CaptureSection>
 
-      <CaptureSection icon={<UserRound size={15} />} title="2. Destinatario" editingLabel="Editando destinatario" slightlyHeavierInputs>
+      <CaptureSection icon={<UserRound size={15} />} title="2. Destinatario" slightlyHeavierInputs>
         <Grid container columnSpacing={0.65} rowSpacing={0.35}>
           <Grid item xs={12}>
             <Field label="DNI" labelWidth={104} controlHeight={40}>
@@ -382,7 +418,7 @@ export default function TrEncomiendaModalSections({
           </Grid>
           <Grid item xs={12}>
             <Field label="Telefono" labelWidth={104}>
-              <CaptureInput value={draft.destinatario_telefono} onChange={(value) => updateDraft("destinatario_telefono", value)} inputRef={refs.destinatarioTelefonoRef} nextRef={refs.destinatarioEntregaRef} placeholder="Celular" inputMode="numeric" pattern="[0-9]*" highlight align="left" />
+              <CaptureInput value={draft.destinatario_telefono} onChange={(value) => updateDraft("destinatario_telefono", value)} inputRef={refs.destinatarioTelefonoRef} nextRef={refs.destinatarioEntregaRef} placeholder="Celular" inputMode="numeric" pattern="[0-9]*" prominent prominentSize="14px" highlight align="left" />
             </Field>
           </Grid>
           <Grid item xs={12}>
@@ -440,7 +476,7 @@ export default function TrEncomiendaModalSections({
         </Grid>
       </CaptureSection>
 
-      <CaptureSection icon={<Package size={15} />} title="3. Encomienda" editingLabel="Editando encomienda">
+      <CaptureSection icon={<Package size={15} />} title="3. Encomienda">
         <Grid container columnSpacing={0.65} rowSpacing={0.35}>
           <Grid item xs={6}>
             <CapturePickerButton
@@ -448,6 +484,8 @@ export default function TrEncomiendaModalSections({
               value={rutaVisual ? destinoDesdeRuta(rutaVisual) : ""}
               icon={<MapPin size={16} />}
               inputRef={refs.rutaRef}
+              nextRef={refs.placaRef}
+              readOnly={esEdicion}
               onOpen={() => setRutaPickerOpen(true)}
               onClear={esEdicion ? undefined : limpiarRuta}
               pending={!rutaVisual?.id_ruta}
@@ -460,6 +498,8 @@ export default function TrEncomiendaModalSections({
               value={draft.placa}
               icon={<Truck size={16} />}
               inputRef={refs.placaRef}
+              nextRef={refs.descripcionRef}
+              readOnly={esEdicion}
               onOpen={() => setPlacaPickerOpen(true)}
               onClear={esEdicion ? undefined : () => updateDraft("placa", "")}
               disabled={soloLectura}
@@ -514,29 +554,16 @@ export default function TrEncomiendaModalSections({
               />
             </Field>
           </Grid>
-          <Grid item xs={6}>
+          <Grid item xs={12}>
             <Field label="" labelWidth={0} plain>
               <TimeWheelPicker
                 value={draft.llegada_aprox}
                 onChange={(value) => updateDraft("llegada_aprox", value)}
                 inputRef={refs.llegadaRef}
-                nextRef={refs.contraRef}
+                nextRef={nextRefDesdeLlegada}
                 minuteStep={5}
                 label="Llegada"
-                alignValueLeft
-              />
-            </Field>
-          </Grid>
-          <Grid item xs={6}>
-            <Field label="" labelWidth={0} controlHeight={34}>
-              <CaptureInput
-                value={draft.contra}
-                onChange={(value) => updateDraft("contra", String(value || "").toUpperCase())}
-                inputRef={refs.contraRef}
-                nextRef={nextRefDesdeContra}
-                placeholder="Contraseña"
-                type="password"
-                align="center"
+                valueFontSize={{ xs: "18px", md: "16px" }}
               />
             </Field>
           </Grid>
@@ -553,9 +580,22 @@ export default function TrEncomiendaModalSections({
                 value={draft.precio_chofer}
                 onChange={(value) => updateDraft("precio_chofer", value)}
                 inputRef={refs.precioChoferRef}
-                nextRef={refs.grabarRef}
+                nextRef={refs.contraRef}
                 align="center"
                 disabled={montosBloqueados}
+              />
+            </Field>
+          </Grid>
+          <Grid item xs={6}>
+            <Field label="" labelWidth={0} controlHeight={34}>
+              <CaptureInput
+                value={draft.contra}
+                onChange={(value) => updateDraft("contra", String(value || "").toUpperCase())}
+                inputRef={refs.contraRef}
+                nextRef={refs.grabarRef}
+                placeholder="Contraseña"
+                type="password"
+                align="center"
               />
             </Field>
           </Grid>

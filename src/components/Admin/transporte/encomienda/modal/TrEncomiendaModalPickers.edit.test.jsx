@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { PlacaPickerModal, RutaPickerModal } from "./TrEncomiendaModalPickers";
 
 const cases = [
@@ -88,11 +88,40 @@ describe.each(cases)("Proteccion de $name en edicion", ({ Component, search, fir
     expect(p.onSelect).not.toHaveBeenCalled();
   });
 
-  test("en nuevos registros sigue funcionando la seleccion con clic", () => {
-    const p = props(false);
+  test("la primera seleccion de un nuevo registro sin valor sigue aceptando clic", () => {
+    const p = { ...props(false), valorActual: "" };
     render(<Component {...p} />);
     fireEvent.click(screen.getByText(firstLabel));
     expect(p.onSelect).toHaveBeenCalledTimes(1);
     expect(p.onSelect).toHaveBeenCalledWith(items[0]);
+  });
+
+  test("una nueva encomienda conserva la primera seleccion al reabrir y continuar con Enter", async () => {
+    const key = itemsProp === "rutas" ? "id_ruta" : "placa";
+    function NewShipmentPicker() {
+      const [current, setCurrent] = React.useState("");
+      const [open, setOpen] = React.useState(true);
+      return (
+        <>
+          <output data-testid="current-selection">{current}</output>
+          <button type="button" onClick={() => setOpen(true)}>Abrir selector</button>
+          <Component
+            {...{ [itemsProp]: items }} open={open} valorActual={current} edicionProtegida={Boolean(current)}
+            onClose={() => setOpen(false)} onKeep={() => setOpen(false)}
+            onSelect={(item) => { setCurrent(item[key]); setOpen(false); }}
+          />
+        </>
+      );
+    }
+    render(<NewShipmentPicker />);
+    fireEvent.click(screen.getByText(firstLabel));
+    expect(screen.getByTestId("current-selection").textContent).toBe(items[0][key]);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "Abrir selector" }));
+    fireEvent.click(screen.getByText(itemsProp === "rutas" ? "JULIACA" : "BBB-222"));
+    expect(screen.getByTestId("current-selection").textContent).toBe(items[0][key]);
+    fireEvent.keyDown(screen.getByPlaceholderText(search), { key: "Enter" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByTestId("current-selection").textContent).toBe(items[0][key]);
   });
 });
