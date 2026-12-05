@@ -13,10 +13,10 @@ import ErrorOutlineIcon from "@mui/icons-material/ErrorOutline";
 import palette from "../../theme/palette";
 
 const icons = {
-  success: <CheckCircle sx={{ fontSize: 34, color: "#7ddbd3" }} />,
-  warning: <ErrorOutlineIcon sx={{ fontSize: 34, color: "#f4c46f" }} />,
-  info: <Info sx={{ fontSize: 34, color: "#a8c7ff" }} />,
-  error: <ErrorIcon sx={{ fontSize: 34, color: "#ff9f7a" }} />,
+  success: <CheckCircle sx={{ fontSize: 34, color: palette.success }} />,
+  warning: <ErrorOutlineIcon sx={{ fontSize: 34, color: palette.warning }} />,
+  info: <Info sx={{ fontSize: 34, color: palette.accent }} />,
+  error: <ErrorIcon sx={{ fontSize: 34, color: palette.danger }} />,
 };
 
 const paperSx = (wide = false) => ({
@@ -35,15 +35,15 @@ const confirmButtonSx = {
   minWidth: 118,
   height: 38,
   borderRadius: 2,
-  backgroundColor: "rgba(42,161,152,0.18)",
-  border: "1px solid rgba(42,161,152,0.30)",
-  color: "#bff5ef",
+  backgroundColor: palette.accent,
+  border: `1px solid ${palette.accent}`,
+  color: palette.onAccent,
   boxShadow: "none",
   fontSize: "12px",
   fontWeight: 800,
   "&:hover": {
-    backgroundColor: "rgba(42,161,152,0.28)",
-    borderColor: "rgba(42,161,152,0.42)",
+    backgroundColor: palette.accent,
+    borderColor: palette.accent,
     boxShadow: "none",
   },
 };
@@ -52,13 +52,13 @@ const cancelButtonSx = {
   minWidth: 118,
   height: 38,
   borderRadius: 2,
-  backgroundColor: "rgba(139,154,165,0.10)",
-  border: "1px solid rgba(139,154,165,0.16)",
+  backgroundColor: palette.chip,
+  border: `1px solid ${palette.border}`,
   color: palette.text,
   fontSize: "12px",
   fontWeight: 800,
   "&:hover": {
-    backgroundColor: "rgba(139,154,165,0.16)",
+    backgroundColor: palette.surfaceAlt,
   },
 };
 
@@ -90,7 +90,7 @@ const AdminConfirmDialog = ({ open, options, onClose }) => {
               display: "grid",
               placeItems: "center",
               borderRadius: 2,
-              backgroundColor: "rgba(139,154,165,0.08)",
+              backgroundColor: palette.chip,
             }}
           >
             {icons[options.icon]}

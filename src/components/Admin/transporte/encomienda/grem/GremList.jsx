@@ -1,6 +1,6 @@
 import DataTable from "react-data-table-component";
 import { Box, Button, Tooltip, Typography } from "@mui/material";
-import { Calendar, Eye, FileCheck2, MapPin, PackageCheck, Pencil, Plus, Send } from "lucide-react";
+import { Calendar, Eye, FileCheck2, MapPin, PackageCheck, Pencil, Plus, Send, Trash2 } from "lucide-react";
 
 import AppButton from "../../../../ui/AppButton";
 import palette from "../../../../../theme/palette";
@@ -12,7 +12,7 @@ const agenciaLabel = (id, nombre, fallback) => (
   [id, nombre].filter(Boolean).join(" - ") || fallback || "-"
 );
 
-function GremCard({ row, onEditar, onEnviar }) {
+function GremCard({ row, onEditar, onEnviar, onEliminar, eliminando }) {
   const comprobante = [row.cod || "31", row.serie, row.numero].filter(Boolean).join("-");
   const estado = row.vfirmado ? "Enviada SUNAT" : "Grabada";
   const partida = agenciaLabel(row.id_punto_venta, row.partida_agencia_nombre, row.partida_ubigeo);
@@ -31,6 +31,15 @@ function GremCard({ row, onEditar, onEnviar }) {
         </Box>
 
         <Box sx={{ display: "flex", gap: 0.65 }}>
+          <Tooltip title={row.vfirmado ? "No se puede eliminar una GREM enviada" : "Eliminar ultima GREM de la serie"} arrow>
+            <span>
+              <Button disabled={Boolean(row.vfirmado) || eliminando} onClick={() => onEliminar(row)}
+                aria-label={`Eliminar ${comprobante}`}
+                sx={{ ...actionButtonSx, width: "auto", minWidth: 92, px: 1, gap: 0.6, color: palette.danger, fontSize: 12, textTransform: "none", flexShrink: 0 }}>
+                <Trash2 size={15} /> Eliminar
+              </Button>
+            </span>
+          </Tooltip>
           <Tooltip title={row.vfirmado ? "Ver GREM enviada" : "Editar GREM"} arrow>
             <span>
               <Button
@@ -76,12 +85,12 @@ function GremCard({ row, onEditar, onEnviar }) {
   );
 }
 
-export default function GremList({ gremList, loading, onAgregar, onEditar, onEnviar }) {
+export default function GremList({ gremList, loading, onAgregar, onEditar, onEnviar, onEliminar, eliminando = false }) {
   const columns = [
     {
       name: "",
       grow: 1,
-      cell: (row) => <GremCard row={row} onEditar={onEditar} onEnviar={onEnviar} />,
+      cell: (row) => <GremCard row={row} onEditar={onEditar} onEnviar={onEnviar} onEliminar={onEliminar} eliminando={eliminando} />,
     },
   ];
 

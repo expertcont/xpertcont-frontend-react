@@ -27,6 +27,7 @@ export const sireComprasApi = {
   generarTokenPortal: payload => axios.post(endpoint + "/token-portal", payload, { timeout: 120000 }),
   descargarXml: payload => axios.post(endpoint + "/xml", payload, { responseType: "blob" }),
   descargarXmlPortal: payload => axios.post(endpoint + "/xml-portal", payload, { responseType: "blob" }),
+  descargarXmlTercero: payload => axios.post(endpoint + "/xml-tercero", payload, { responseType: "blob", timeout: 65000 }),
   descargarArchivoCrudo: payload => axios.post(endpoint + "/archivo-crudo", payload, { responseType: "blob" }),
   descargar: contexto => axios.get(endpoint + "/archivo/" + contexto, { responseType: "blob" }),
 };

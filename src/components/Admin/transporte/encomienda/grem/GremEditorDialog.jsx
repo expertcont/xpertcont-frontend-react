@@ -16,7 +16,7 @@ import {
 } from "../modal/TrEncomiendaModalInputs";
 import { PlacaField, LicenciaField } from "../modal/TrEncomiendaModalFields";
 import { PlacaPickerModal, LicenciaPickerModal } from "../modal/TrEncomiendaModalPickers";
-import { gremTableStyles } from "./gremStyles";
+import { gremEncomiendaTableStyles as gremTableStyles } from "./gremStyles";
 import GremEncomiendaRow from "./GremEncomiendaRow";
 import {
   coincideCodigoEscaneado,
@@ -385,6 +385,7 @@ export default function GremEditorDialog({
 
     puntosVentaAsignados.forEach((punto) => {
       mergeAgencia(map, {
+        serie: punto.serie,
         id_punto_venta: punto.id_punto_venta,
         nombre: punto.nombre || punto.punto_venta_nombre,
         direccion: punto.direccion,
@@ -451,7 +452,15 @@ export default function GremEditorDialog({
     agenciasDisponibles.find((item) => item.id_punto_venta === puntoVentaTrabajo)
   ), [agenciasDisponibles, puntoVentaTrabajo]);
 
-  const formIncompleto = !form.serie ||
+  useEffect(() => {
+    if (initialGrem || form.numero) return;
+    const agencia = agenciasDisponibles.find((item) => item.id_punto_venta === form.partida_agencia_id);
+    const base = cleanText(agencia?.serie);
+    const serie = /^\d{1,4}$/.test(base) ? `V${base.padStart(4, "0").slice(-3)}` : "";
+    setForm((prev) => prev.serie === serie ? prev : { ...prev, serie });
+  }, [agenciasDisponibles, form.partida_agencia_id, form.numero, initialGrem]);
+
+  const formIncompleto =
     !form.fecha_traslado ||
     !form.motivo_traslado_id ||
     !form.modalidad_traslado_id ||
@@ -799,8 +808,18 @@ export default function GremEditorDialog({
     return digits;
   };
 
+  const obtenerPdfPublicoWhatsapp = (rutaPdf) => {
+    if (!rutaPdf || rutaPdf === "error") return rutaPdf;
+    // Keep the number returned by the PDF service, including unsaved previews.
+    const archivo = String(rutaPdf).match(/(?:^|\/)(\d{11}-31-V\d{3}-\d+\.pdf)(?:$|[?#])/i);
+    if (!archivo) return rutaPdf;
+    const nombre = archivo[1];
+    const ruc = nombre.slice(0, 11);
+    return `http://xpertcont-backend-js-production-50e6.up.railway.app/descargas/${ruc}/${nombre}`;
+  };
+
   const obtenerLinksGremWhatsapp = () => ([
-    ["PDF", sunatResult?.ruta_pdf],
+    ["PDF", obtenerPdfPublicoWhatsapp(sunatResult?.ruta_pdf)],
     ["XML", sunatResult?.ruta_xml],
     ["CDR", sunatResult?.ruta_cdr],
   ]).filter(([, url]) => url && url !== "error");
@@ -861,8 +880,15 @@ export default function GremEditorDialog({
     setEnviandoWhatsapp(true);
     try {
       const mensaje = crearMensajeWhatsappGrem();
-      const whatsappUrl = `https://wa.me/${telefono}?text=${encodeURIComponent(mensaje)}`;
-      window.open(whatsappUrl, "_blank", "noopener,noreferrer");
+      const whatsappUrl = `whatsapp://send?phone=${telefono}&text=${encodeURIComponent(mensaje)}`;
+      const link = document.createElement("a");
+      link.href = whatsappUrl;
+      link.target = "_self";
+      link.rel = "noopener noreferrer";
+      link.style.display = "none";
+      document.body.appendChild(link);
+      link.click();
+      window.setTimeout(() => link.remove(), 0);
       setWhatsappModalOpen(false);
       setWhatsappNumero("");
     } finally {
@@ -919,7 +945,7 @@ export default function GremEditorDialog({
         setForm((prev) => ({
           ...prev,
           serie: response.data?.grem_serie || prev.serie,
-          numero: response.data?.grem_numero || prev.numero,
+          numero: prev.numero,
         }));
       }
       await confirmDialog({
@@ -931,6 +957,13 @@ export default function GremEditorDialog({
       if (tipo !== "pdf") onSaved?.();
       if (tipo === "grabar") onClose?.();
     } catch (error) {
+      if (tipo === "sunat" && error.response?.data?.grem_numero) {
+        setForm((prev) => ({ ...prev,
+          serie: error.response.data.grem_serie || prev.serie,
+          numero: error.response.data.grem_numero,
+        }));
+        onSaved?.();
+      }
       await mostrarError(error, tipo === "sunat" ? "No se pudo enviar a SUNAT" : tipo === "pdf" ? "No se pudo generar el PDF" : "No se pudo grabar la GREM");
     } finally {
       setLoading(false);
@@ -1305,7 +1338,8 @@ export default function GremEditorDialog({
               columns={columns}
               data={dataTabla}
               pagination
-              paginationPerPage={5}
+              paginationPerPage={10}
+              paginationRowsPerPageOptions={[10, 15, 20, 25, 30]}
               highlightOnHover
               responsive
               customStyles={gremTableStyles}

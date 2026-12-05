@@ -6,6 +6,22 @@ const vigente=(segundos=3600,empresa='20614126435')=>({disponible:true,estado:'V
 const respuesta=data=>({ok:true,json:async()=>data});
 beforeEach(()=>{jest.useFakeTimers();jest.setSystemTime(new Date('2026-12-01T15:00:00Z'));global.fetch=jest.fn();});
 afterEach(()=>{jest.useRealTimers();global.fetch=originalFetch;});
+test('un error de Railway termina la comprobación y se recupera al volver a la ventana',async()=>{
+  global.fetch.mockResolvedValueOnce({ok:false,status:404,json:async()=>{throw Error('HTML');}})
+    .mockResolvedValueOnce(respuesta(vigente()));
+  render(<PortalTokenStatus statusUrl="/estado" generateUrl="/generar"/>);
+  expect(await screen.findByText(/Requiere actualizarse en Railway/)).toBeTruthy();
+  expect(screen.queryByText('Comprobando vigencia...')).toBeNull();
+  expect(screen.getByRole('button',{name:'Generar token portal'}).disabled).toBe(true);
+  expect(screen.queryByRole('button',{name:'Actualizar vigencia'})).toBeNull();
+  fireEvent.focus(window);
+  expect(await screen.findByText(/Tiempo restante 60:00/)).toBeTruthy();
+});
+test('avisa cuando la sesión guardada está próxima a vencer',async()=>{
+  global.fetch.mockResolvedValue(respuesta(vigente(120)));
+  render(<PortalTokenStatus statusUrl="/estado" generateUrl="/generar"/>);
+  expect(await screen.findByText(/La sesión vencerá en menos de 5 minutos/)).toBeTruthy();
+});
 test('recupera la vigencia y su contador habilita generar al vencer',async()=>{
   global.fetch.mockResolvedValueOnce(respuesta(vigente(2))).mockResolvedValueOnce(respuesta(vigente()));
   render(<PortalTokenStatus statusUrl="/estado" generateUrl="/generar"/>);

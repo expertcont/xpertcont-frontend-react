@@ -1,15 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Autocomplete, Box, Button, Checkbox, CircularProgress, Divider, FormControlLabel, MenuItem, Typography } from "@mui/material";
-import { Files, MapPin, Package, Plus, RefreshCw, Save, Search, Trash2, UserRound, X } from "lucide-react";
+import { Alert, Autocomplete, Box, Button, Checkbox, CircularProgress, Divider, FormControlLabel, IconButton, InputAdornment, MenuItem, TextField as TableTextField, Typography } from "@mui/material";
+import DataTable from 'react-data-table-component';
+import { Files, FileUp, MapPin, Package, Plus, RefreshCw, Save, Search, Trash2, UserRound, X } from "lucide-react";
 import palette from "../../../theme/palette";
 import { apiGre, fechaGre, greComprobante, rutaGreComercial } from "./greConsulta";
 import { actualizarCacheCompras } from './greComprasCache';
 import AdminGreCompraSelector from './AdminGreCompraSelector';
+import {leerFacturaCompraXml} from './greCompraXml';
 import PortalTokenStatus from '../../ui/PortalTokenStatus';
+import {greTableStyles,greTableInputSx} from './greTableUi';
 
 import { GreSection, GreTextField as TextField, buttonSx, dangerButtonSx, footerSx, gridSx, primaryButtonSx, scrollSx, sectionSx } from "./greFormUi";
 const emptyDoc = () => ({ origen_dato: "MANUAL", doc_cod: "01", prov_tipo_doc: "6", prov_doc: "", prov_razon_social: "", doc_serie: "", doc_numero: "", fecha_emision: "", moneda: "PEN", total: "" });
-const emptyItem = (docItem = '') => ({ doc_item: docItem, id_producto: "", descripcion: "", cantidad: "1", cont_und: "", peso: "", cod_proveedor: "" });
+const pesoReferencial = peso => String(peso ?? '').trim() === '' ? '1' : peso;
+const emptyItem = (docItem = '') => ({ doc_item: docItem, id_producto: "", descripcion: "", cantidad: "1", cont_und: "", peso: "1", cod_proveedor: "" });
 const initialForm = (detalle) => ({
   serie: detalle?.serie || "", fecha_traslado: detalle?.fecha_traslado || "", guia_motivo_id: detalle?.guia_motivo_id || "",
   partida_ubigeo: detalle?.partida_ubigeo || "", partida_direccion: detalle?.partida_direccion || "",
@@ -21,15 +25,22 @@ const initialForm = (detalle) => ({
 export default function AdminGreEditor({ detalle, backHost, idAnfitrion, idInvitado, documentoId, periodo, onSaved, onCancel }) {
   const [form, setForm] = useState(() => initialForm(detalle));
   const [documentos, setDocumentos] = useState(() => (detalle?.documentos || []).map((d) => ({ ...d, guardado: true })));
-  const [items, setItems] = useState(() => detalle?.items || []);
+  const [items, setItems] = useState(() => (detalle?.items || []).map(item=>({...item,peso:pesoReferencial(item.peso)})));
   const [catalogos, setCatalogos] = useState(null);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [buscandoDocumentos,setBuscandoDocumentos]=useState({});
+  const [erroresDocumento,setErroresDocumento]=useState({});
+  const consultasDocumento=useRef({});
+  const timersDocumento=useRef({});
   const [buscando, setBuscando] = useState(false);
   const [buscar, setBuscar] = useState("");
   const [periodoSire, setPeriodoSire] = useState(periodo);
   const [resultados, setResultados] = useState([]);
   const [selectorAbierto,setSelectorAbierto] = useState(false);
+  const [compraXml,setCompraXml]=useState(null);
+  const [cargandoXml,setCargandoXml]=useState(false);
+  const archivoXmlController=useRef(null);
   const [busquedaRealizada, setBusquedaRealizada] = useState(false);
   const [tipoBusqueda,setTipoBusqueda] = useState('ruc');
   const [serieBusqueda,setSerieBusqueda] = useState('');
@@ -59,6 +70,11 @@ export default function AdminGreEditor({ detalle, backHost, idAnfitrion, idInvit
     return () => controller.abort();
   }, [backHost,idAnfitrion,idInvitado,documentoId]);
   useEffect(()=>()=>busquedaController.current?.abort(),[]);
+  useEffect(()=>()=>archivoXmlController.current?.abort(),[idAnfitrion,idInvitado,documentoId]);
+  useEffect(()=>()=>{
+    Object.values(consultasDocumento.current).forEach(controller=>controller.abort());
+    Object.values(timersDocumento.current).forEach(clearTimeout);
+  },[backHost,idAnfitrion,idInvitado,documentoId]);
   useEffect(()=>{
     setCargaActual(null);setMensajeCarga('');setErrorCarga('');setActualizando(false);
     setSelectorAbierto(false);setResultados([]);setResumenBusqueda(null);setBusquedaRealizada(false);
@@ -71,12 +87,90 @@ export default function AdminGreEditor({ detalle, backHost, idAnfitrion, idInvit
   const selectCatalog = (key,label,options) => <Autocomplete key={key} options={options || []} value={(options || []).find((o) => String(o.codigo) === String(form[key])) || null} onChange={(_,option) => update(key,option?.codigo || "")} getOptionLabel={(o) => `${o.codigo} · ${o.descripcion}`} isOptionEqualToValue={(a,b)=>a.codigo===b.codigo} renderInput={(p) => <TextField {...p} label={label} size="small" required />} />;
   const changeDoc = (index,key,value) => setDocumentos((prev) => prev.map((doc,i) => i===index ? {...doc,[key]:value} : doc));
   const changeItem = (index,patch) => setItems((prev) => prev.map((item,i) => i===index ? {...item,...patch} : item));
+  const consultarDocumento=async(tipo,numero)=>{
+    clearTimeout(timersDocumento.current[tipo]);
+    if(saving)return;
+    const esTransportista=tipo==='transportista';
+    const campoDoc=esTransportista?'transp_ruc':'destinatario_ruc_dni';
+    const campoNombre=esTransportista?'transp_razon_social':'destinatario_razon_social';
+    if(!(esTransportista?/^\d{11}$/:/^(?:\d{8}|\d{11})$/).test(numero))return;
+    consultasDocumento.current[tipo]?.abort();
+    const controller=new AbortController();consultasDocumento.current[tipo]=controller;
+    setBuscandoDocumentos(prev=>({...prev,[tipo]:true}));
+    setErroresDocumento(prev=>({...prev,[tipo]:''}));
+    try{
+      const data=await apiGre(backHost,['correntistagenera'],{method:'POST',body:{ruc:numero},signal:controller.signal});
+      if(controller.signal.aborted)return;
+      const nombre=String(data.nombre_o_razon_social || data.razon_social || '').trim();
+      if(!nombre)throw new Error('No se encontraron datos. Puedes completar el nombre manualmente.');
+      setForm(prev=>prev[campoDoc]===numero && !String(prev[campoNombre] || '').trim()?{...prev,[campoNombre]:nombre,
+        ...(!esTransportista?{destinatario_tipo:numero.length===8?'1':'6'}:{})}:prev);
+    }catch(err){if(!controller.signal.aborted)setErroresDocumento(prev=>({...prev,[tipo]:err.message}));}
+    finally{if(!controller.signal.aborted)setBuscandoDocumentos(prev=>({...prev,[tipo]:false}));}
+  };
+  const cambiarDocumento=(tipo,valor)=>{
+    const numero=valor.replace(/\D/g,'').slice(0,11),esTransportista=tipo==='transportista';
+    clearTimeout(timersDocumento.current[tipo]);consultasDocumento.current[tipo]?.abort();
+    setBuscandoDocumentos(prev=>({...prev,[tipo]:false}));setErroresDocumento(prev=>({...prev,[tipo]:''}));
+    setForm(prev=>({...prev,...(esTransportista?{transp_ruc:numero,transp_razon_social:''}
+      :{destinatario_ruc_dni:numero,destinatario_razon_social:'',destinatario_tipo:numero.length===8?'1':'6'})}));
+    if(esTransportista?numero.length===11:numero.length===8 || numero.length===11){
+      timersDocumento.current[tipo]=setTimeout(()=>consultarDocumento(tipo,numero),600);
+    }
+  };
+  const textoItem = valor => <Typography sx={{fontSize:12.5,overflowWrap:'anywhere'}}>{valor || '—'}</Typography>;
+  const columnasItems=[
+    {name:'Ítem',width:'60px',center:true,selector:r=>r.indice+1},
+    ...(mostrarFacturas ? [{name:esCompra?'Factura':'Factura de sustento',minWidth:'165px',cell:r=>esCompra
+      ? textoItem(documentos[Number(r.doc_item)-1] ? `${documentos[Number(r.doc_item)-1].doc_serie}-${documentos[Number(r.doc_item)-1].doc_numero}` : '')
+      : <TableTextField select size="small" value={r.doc_item ?? ''}
+      onChange={e=>changeItem(r.indice,{doc_item:e.target.value===''?'':Number(e.target.value)})} required={esCompra} sx={greTableInputSx}
+      SelectProps={{displayEmpty:true,SelectDisplayProps:{'aria-label':esCompra?'Factura':'Factura de sustento (opcional)'}}}>
+      <MenuItem value="" disabled={esCompra}>{esCompra?'Selecciona factura':'Sin factura asociada'}</MenuItem>
+      {documentos.map((doc,i)=><MenuItem key={i} value={i+1}>{i+1} · {doc.doc_serie}-{doc.doc_numero}</MenuItem>)}
+    </TableTextField>}] : []),
+    {name:'Descripción del producto',minWidth:'300px',grow:2,cell:r=>esCompra ? textoItem(r.descripcion) : <TableTextField size="small" multiline maxRows={3}
+      value={r.descripcion} onChange={e=>changeItem(r.indice,{descripcion:e.target.value})}
+      required inputProps={{'aria-label':'Descripción'}} sx={greTableInputSx}/>},
+    {name:'Código proveedor',minWidth:'145px',cell:r=>esCompra ? textoItem(r.cod_proveedor) : <TableTextField size="small" value={r.cod_proveedor || ''} onChange={e=>changeItem(r.indice,{cod_proveedor:e.target.value})}
+      inputProps={{'aria-label':'Código del proveedor (opcional)'}} sx={greTableInputSx}/>},
+    {name:'Cantidad',width:'115px',cell:r=>esCompra ? textoItem(new Intl.NumberFormat('es-PE',{maximumFractionDigits:2}).format(Number(r.cantidad))) : <TableTextField size="small" type="number" value={r.cantidad} onChange={e=>changeItem(r.indice,{cantidad:e.target.value})}
+      required inputProps={{min:0.01,step:0.01,'aria-label':'Cantidad'}} sx={greTableInputSx}/>},
+    {name:'Unidad',minWidth:'185px',cell:r=>esCompra
+      ? textoItem([r.cont_und,(catalogos?.unidades || []).find(u=>u.codigo===r.cont_und)?.descripcion].filter(Boolean).join(' · '))
+      : <Autocomplete size="small" sx={{width:'100%',minWidth:0}} options={catalogos?.unidades || []}
+      value={(catalogos?.unidades || []).find(u=>u.codigo===r.cont_und) || null} onChange={(_,u)=>changeItem(r.indice,{cont_und:u?.codigo || ''})}
+      getOptionLabel={u=>`${u.codigo} · ${u.descripcion}`} isOptionEqualToValue={(a,b)=>a.codigo===b.codigo}
+      renderInput={p=><TableTextField {...p} required inputProps={{...p.inputProps,'aria-label':'Unidad'}} sx={greTableInputSx}/>}/>},
+    {name:'Peso referencial (kg)',width:'150px',cell:r=><TableTextField size="small" type="number" value={r.peso ?? ''} onChange={e=>changeItem(r.indice,{peso:e.target.value})}
+      required inputProps={{min:0.001,step:0.001,'aria-label':'Peso del ítem (kg)'}} sx={greTableInputSx}/>},
+    {name:'',width:'56px',center:true,cell:r=><Button type="button" title="Quitar ítem" aria-label="Quitar ítem" onClick={()=>setItems(prev=>prev.filter((_,i)=>i!==r.indice))}
+      sx={{...dangerButtonSx,minWidth:32,p:0.7}}><Trash2 size={16}/></Button>},
+  ];
 
   const agregarProductosFactura = (doc,productos) => {
     if (documentos.some((d) => d.prov_doc===doc.prov_doc && d.doc_serie===doc.doc_serie && d.doc_numero===doc.doc_numero)) { setError("La factura ya está agregada."); return; }
     setDocumentos((prev) => [...prev,doc]);
-    setItems(prev=>[...prev,...productos.map(p=>({...p,doc_item:documentos.length+1}))]);
+    setItems(prev=>[...prev,...productos.map(p=>({...p,peso:pesoReferencial(p.peso),doc_item:documentos.length+1}))]);
     setError("");
+  };
+  const cargarFacturaXml=async event=>{
+    const file=event.target.files?.[0];event.target.value='';if(!file)return;
+    archivoXmlController.current?.abort();
+    const controller=new AbortController();archivoXmlController.current=controller;
+    setCargandoXml(true);setError('');
+    try{
+      if(file.size>2*1024*1024)throw new Error('El XML debe tener como máximo 2 MB.');
+      const xml=await file.text();if(controller.signal.aborted)return;
+      const compra=leerFacturaCompraXml(xml,documentoId);
+      const doc=compra.documento;
+      if(documentos.some(d=>d.prov_doc===doc.prov_doc && String(d.doc_serie).toUpperCase()===doc.doc_serie.toUpperCase()
+        && String(d.doc_numero).replace(/^0+(?=\d)/,'')===String(doc.doc_numero).replace(/^0+(?=\d)/,''))){
+        throw new Error('Esta factura ya está agregada a la guía.');
+      }
+      setCompraXml(compra);setSelectorAbierto(true);
+    }catch(err){if(!controller.signal.aborted)setError(err.message);}
+    finally{if(!controller.signal.aborted)setCargandoXml(false);}
   };
   const quitarFactura = (index) => {
     if (items.some((item) => Number(item.doc_item)===index+1)) { setError("Quita primero los ítems asociados a esa factura."); return; }
@@ -89,6 +183,7 @@ export default function AdminGreEditor({ detalle, backHost, idAnfitrion, idInvit
     setter(value);setResultados([]);setResumenBusqueda(null);setBusquedaRealizada(false);setErrorBusqueda('');setBuscando(false);
   };
   const buscarFacturas = async () => {
+    setCompraXml(null);
     setErrorBusqueda('');setResultados([]);setResumenBusqueda(null);setBusquedaRealizada(false);
     if(!todosPeriodos && !/^\d{4}-(0[1-9]|1[0-2])$/.test(periodoSire)){setErrorBusqueda('Selecciona el período SIRE de las compras.');return;}
     if(tipoBusqueda==='ruc' && !/^\d{11}$/.test(buscar.trim())){setErrorBusqueda('Ingresa los 11 dígitos del RUC del proveedor, sin espacios ni guiones.');return;}
@@ -150,7 +245,7 @@ export default function AdminGreEditor({ detalle, backHost, idAnfitrion, idInvit
     event.preventDefault(); setSaving(true); setError("");
     try {
       const path = [...rutaGreComercial(idAnfitrion,idInvitado,documentoId),"guias", ...(detalle ? [detalle.periodo,detalle.cod,detalle.serie,detalle.numero] : [])];
-      const payload = { ...form, documentos: documentos.map(({guardado,...d},i)=>({...d,doc_item:i+1})),
+      const payload = { ...form, documentos: documentos.map(({guardado,desdeXml,...d},i)=>({...d,doc_item:i+1})),
         items: items.map(({item,doc_item,id_producto,descripcion,cantidad,cont_und,peso,cod_proveedor})=>({item,doc_item:doc_item === '' ? null : doc_item,id_producto,descripcion,cantidad,cont_und,peso,cod_proveedor})),
         ...(detalle ? {version:detalle.version} : {}) };
       const data = await apiGre(backHost,path,{method:detalle ? "PUT" : "POST",body:payload});
@@ -159,13 +254,13 @@ export default function AdminGreEditor({ detalle, backHost, idAnfitrion, idInvit
     finally { setSaving(false); }
   };
 
-  return <Box component="form" aria-label="Formulario de guía comercial" onSubmit={guardar} sx={{display:"flex",flexDirection:"column",gap:1,flex:1,minHeight:0,overflow:"hidden"}}>
+  return <Box component="form" aria-label="Formulario de guía comercial" onSubmit={guardar} sx={{display:"flex",flexDirection:"column",gap:0.5,flex:1,minHeight:0,overflow:"hidden"}}>
     {error && <Alert severity="error">{error}</Alert>}
     {!catalogos && !error && <CircularProgress size={24} aria-label="Cargando catálogos" />}
     {catalogos?.aviso && <Alert severity="warning">{catalogos.aviso}</Alert>}
     {catalogos && !esquemaDisponible && <Alert severity="warning">Falta habilitar el esquema de guías comerciales en esta base de datos.</Alert>}
     <Box sx={{...scrollSx,minWidth:0,minHeight:0,flex:1,overflowY:"auto",p:0.3,overscrollBehaviorY:"contain"}}>
-    <Box component="fieldset" disabled={saving} sx={{border:0,p:0,m:0,minWidth:0,display:"grid",gap:1.2}}>
+    <Box component="fieldset" disabled={saving} sx={{border:0,p:0,m:0,minWidth:0,display:"grid",gap:0.65}}>
       <GreSection icon={<MapPin size={15} />} title="Datos del traslado">
         <Typography sx={{fontSize:12,color:palette.muted}}>Emisión: {fechaGre(detalle?.fecha_emision || catalogos?.fecha)} · El número se asigna al guardar · Transporte público</Typography>
         <Box sx={gridSx}>
@@ -180,11 +275,29 @@ export default function AdminGreEditor({ detalle, backHost, idAnfitrion, idInvit
         </Box>
       </GreSection>
       <GreSection icon={<UserRound size={15} />} title="Transportista y destinatario">
-        <Box sx={gridSx}>
-          {input("transp_ruc","RUC del transportista",{required:true,inputProps:{maxLength:11}})}
-          {input("transp_razon_social","Razón social del transportista",{required:true})}{input("transp_mtc","Registro MTC")}
-          {input("destinatario_tipo","Tipo de documento",{select:true,children:[<MenuItem key="6" value="6">RUC</MenuItem>,<MenuItem key="1" value="1">DNI</MenuItem>]})}
-          {input("destinatario_ruc_dni","Documento del destinatario",{required:true})}{input("destinatario_razon_social","Nombre del destinatario",{required:true})}
+        <Box sx={{...gridSx,gridTemplateColumns:{xs:'minmax(0,1fr)',md:'minmax(0,1fr) minmax(0,1fr) 180px'}}}>
+          {['transportista','destinatario'].map(tipo=>{
+            const esTransportista=tipo==='transportista',campoDoc=esTransportista?'transp_ruc':'destinatario_ruc_dni';
+            const campoNombre=esTransportista?'transp_razon_social':'destinatario_razon_social';
+            const buscandoDoc=Boolean(buscandoDocumentos[tipo]);
+            return <Box key={tipo} sx={{minWidth:0,display:'grid',gap:0.25}}>
+              {input(campoDoc,esTransportista?'RUC transportista':'DNI / RUC destinatario',{
+                required:true,placeholder:esTransportista?'11 dígitos':'8 u 11 dígitos',
+                inputProps:{maxLength:11,inputMode:'numeric',pattern:esTransportista?'[0-9]{11}':'(?:[0-9]{8}|[0-9]{11})'},
+                onChange:e=>cambiarDocumento(tipo,e.target.value),
+                onKeyDown:e=>{if(e.key==='Enter'){e.preventDefault();consultarDocumento(tipo,form[campoDoc]);}},
+                InputProps:{endAdornment:<InputAdornment position="end"><IconButton type="button" size="small"
+                  title={`Buscar ${tipo}`} aria-label={`Buscar ${tipo}`} disabled={buscandoDoc || saving}
+                  onClick={()=>consultarDocumento(tipo,form[campoDoc])} sx={{color:palette.accent,p:0.4}}>
+                  {buscandoDoc?<CircularProgress size={16}/>:<Search size={16}/>}</IconButton></InputAdornment>},
+              })}
+              {input(campoNombre,esTransportista?'Razón social':'Nombre / razón social',{
+                required:true,placeholder:buscandoDoc?'Buscando…':'Completa o corrige el nombre',
+              })}
+              {erroresDocumento[tipo] && <Alert severity="warning">{erroresDocumento[tipo]}</Alert>}
+            </Box>;
+          })}
+          {input('transp_mtc','Registro MTC',{placeholder:'Opcional'})}
         </Box>
       </GreSection>
       {form.guia_motivo_id && !esCompra && <FormControlLabel control={<Checkbox checked={mostrarFacturas} disabled={documentos.length>0} onChange={(e)=>setVincularFacturas(e.target.checked)} sx={{color:palette.muted}} />} label="Vincular facturas de compra como sustento (opcional)" />}
@@ -193,7 +306,7 @@ export default function AdminGreEditor({ detalle, backHost, idAnfitrion, idInvit
           generateUrl={`${backHost}/${[...rutaGreComercial(idAnfitrion,idInvitado,documentoId),'compras','portal','sesion'].map(encodeURIComponent).join('/')}`}
           disabled={saving || actualizando} revision={selectorAbierto}/>
         <Typography sx={{fontSize:12,color:palette.muted}}>Actualiza las compras del período desde SUNAT y busca las facturas en la caché comercial de esta empresa.</Typography>
-        <Box component="fieldset" disabled={actualizando} sx={{border:0,p:0,m:0,minWidth:0,display:'grid',gap:1}}>
+        <Box component="fieldset" disabled={actualizando} sx={{border:0,p:0,m:0,minWidth:0,display:'grid',gap:0.5}}>
         <Box sx={gridSx}>
           <TextField type="month" label="Período SIRE" value={periodoSire} disabled={todosPeriodos || actualizando} onChange={(e)=>cambiarBusqueda(setPeriodoSire,e.target.value)} size="small" InputLabelProps={{shrink:true}} />
           <TextField label="Buscar por" select disabled={actualizando} value={tipoBusqueda} onChange={(e)=>cambiarBusqueda(setTipoBusqueda,e.target.value)}><MenuItem value="ruc">RUC del proveedor</MenuItem><MenuItem value="proveedor">Nombre del proveedor</MenuItem><MenuItem value="comprobante">Serie y número de factura</MenuItem></TextField>
@@ -202,10 +315,10 @@ export default function AdminGreEditor({ detalle, backHost, idAnfitrion, idInvit
         <Box sx={{...gridSx,gridTemplateColumns:{xs:'minmax(0,1fr)',md:tipoBusqueda==='comprobante' ? 'minmax(0,1fr) minmax(0,1fr) auto' : 'minmax(0,1fr) auto'}}}>
           {tipoBusqueda==='comprobante' ? <><TextField label="Serie factura" placeholder="Ej. F001" value={serieBusqueda} onChange={(e)=>cambiarBusqueda(setSerieBusqueda,e.target.value.toUpperCase())} onKeyDown={enterBusqueda} inputProps={{maxLength:20}} /><TextField label="Número factura" placeholder="Ej. 123 o 00000123" value={numeroBusqueda} onChange={(e)=>cambiarBusqueda(setNumeroBusqueda,e.target.value)} onKeyDown={enterBusqueda} inputProps={{inputMode:'numeric',maxLength:30}} /></>
             : <TextField label={tipoBusqueda==='ruc' ? 'RUC proveedor' : 'Proveedor'} placeholder={tipoBusqueda==='ruc' ? 'Ej. 20123456789 (11 dígitos)' : 'Ej. Comercial del Norte'} value={buscar} onChange={(e)=>cambiarBusqueda(setBuscar,e.target.value)} onKeyDown={enterBusqueda} inputProps={{inputMode:tipoBusqueda==='ruc' ? 'numeric' : 'text',maxLength:tipoBusqueda==='ruc' ? 11 : 100}} />}
-          <Button type="button" onClick={buscarFacturas} disabled={buscando} startIcon={<Search size={16} />} sx={{...buttonSx,minHeight:40}}>{buscando ? "Buscando..." : "Buscar facturas"}</Button>
+          <Button type="button" onClick={buscarFacturas} disabled={buscando} startIcon={<Search size={16} />} sx={{...buttonSx,minHeight:34}}>{buscando ? "Buscando..." : "Buscar facturas"}</Button>
         </Box>
         </Box>
-        <Button type="button" onClick={actualizarCompras} disabled={actualizando || buscando || todosPeriodos} startIcon={actualizando ? <CircularProgress size={16} /> : <RefreshCw size={16} />} sx={{...buttonSx,justifySelf:'start',minHeight:40}}>{actualizando ? 'Actualizando compras...' : cargaActual?.estado==='CARGANDO' ? 'Consultar actualización' : 'Actualizar compras SUNAT'}</Button>
+        <Button type="button" onClick={actualizarCompras} disabled={actualizando || buscando || todosPeriodos} startIcon={actualizando ? <CircularProgress size={16} /> : <RefreshCw size={16} />} sx={{...buttonSx,justifySelf:'start',minHeight:34}}>{actualizando ? 'Actualizando compras...' : cargaActual?.estado==='CARGANDO' ? 'Consultar actualización' : 'Actualizar compras SUNAT'}</Button>
         {mensajeCarga && <Alert severity={cargaActual?.estado==='COMPLETA' ? 'success' : 'info'}>{mensajeCarga}</Alert>}
         {errorCarga && <Alert severity="error">{errorCarga}</Alert>}
         {resumenBusqueda?.cargas?.map(carga=><Typography key={carga.id_carga} sx={{fontSize:11,color:palette.muted}}>Caché {carga.periodo}: {carga.cantidad_registros} comprobante(s) · Actualizada: {carga.fecha_activacion ? new Date(carga.fecha_activacion).toLocaleString('es-PE',{timeZone:'America/Lima'}) : '—'}</Typography>)}
@@ -215,37 +328,42 @@ export default function AdminGreEditor({ detalle, backHost, idAnfitrion, idInvit
         {busquedaRealizada && resultados.length>0 && <Typography sx={{fontSize:12,color:palette.text}}>{resultados.length} factura(s) encontrada(s) en {alcanceBusqueda}.{resumenBusqueda?.truncado ? ` Se muestran las primeras ${resumenBusqueda.limite} de ${resumenBusqueda.total}; precisa la búsqueda.` : ''}</Typography>}
         {resultados.length>0 && <Button type="button" onClick={()=>setSelectorAbierto(true)} disabled={actualizando || buscando} startIcon={<Plus size={16}/>} sx={{...buttonSx,justifySelf:'start'}}>Seleccionar otra factura</Button>}
         <Divider sx={{borderColor:palette.borderSoft}} />
-        {documentos.map((doc,index)=><Box key={index} sx={{...sectionSx,bgcolor:palette.surfaceAlt}}>
-          <Box sx={{display:"flex",justifyContent:"space-between",alignItems:"center"}}><Typography sx={{fontSize:12,fontWeight:700}}>Factura {index+1} · {doc.origen_dato}</Typography><Button aria-label={`Quitar factura ${index+1}`} onClick={()=>quitarFactura(index)} sx={{...dangerButtonSx,minWidth:32,px:0.6}}><Trash2 size={16} /></Button></Box>
-          {doc.origen_dato==="SIRE" ? <Typography sx={{fontSize:13}}>{doc.prov_doc} · {doc.prov_razon_social} · {doc.doc_serie}-{doc.doc_numero} · {fechaGre(doc.fecha_emision)} · {doc.moneda} {doc.total}</Typography>
-            : <Box sx={gridSx}>{[["prov_doc","RUC proveedor"],["prov_razon_social","Razón social"],["doc_serie","Serie factura"],["doc_numero","Número factura"],["fecha_emision","Emisión factura"],["moneda","Moneda"],["total","Total factura"]].map(([key,label])=><TextField key={key} label={label} value={doc[key]} onChange={(e)=>changeDoc(index,key,e.target.value)} type={key==="fecha_emision" ? "date" : "text"} InputLabelProps={key==="fecha_emision" ? {shrink:true} : undefined} required size="small" />)}</Box>}
+        {documentos.map((doc,index)=><Box key={index} sx={{...sectionSx,p:0.4,bgcolor:palette.surfaceAlt}}>
+          <Box sx={{display:'flex',alignItems:'center',gap:0.75,minWidth:0}}>
+            <Box sx={{flex:1,minWidth:0,overflowX:'auto'}}>
+              <Typography sx={{fontSize:12,whiteSpace:'nowrap',lineHeight:1.4}}>
+                <Box component="span" sx={{fontWeight:800}}>{doc.doc_serie}-{doc.doc_numero}</Box> · {doc.prov_doc} · {doc.prov_razon_social} · {fechaGre(doc.fecha_emision)} · {doc.moneda} {doc.total}
+              </Typography>
+            </Box>
+            <Button type="button" aria-label={`Quitar factura ${doc.doc_serie}-${doc.doc_numero}`} onClick={()=>quitarFactura(index)} sx={{...dangerButtonSx,minWidth:28,minHeight:28,p:0.4,flexShrink:0}}><Trash2 size={14}/></Button>
+          </Box>
+          {doc.origen_dato!=="SIRE" && !doc.desdeXml && <Box sx={gridSx}>{[["prov_doc","RUC proveedor"],["prov_razon_social","Razón social"],["doc_serie","Serie factura"],["doc_numero","Número factura"],["fecha_emision","Emisión factura"],["moneda","Moneda"],["total","Total factura"]].map(([key,label])=><TextField key={key} label={label} value={doc[key]} onChange={(e)=>changeDoc(index,key,e.target.value)} type={key==="fecha_emision" ? "date" : "text"} InputLabelProps={key==="fecha_emision" ? {shrink:true} : undefined} required size="small" />)}</Box>}
         </Box>)}
-        <Button onClick={()=>setDocumentos((prev)=>[...prev,emptyDoc()])} startIcon={<Plus size={16} />} sx={{...buttonSx,justifySelf:"start"}}>Agregar factura manual</Button>
+        <Box sx={{display:'flex',gap:0.5,flexWrap:'wrap'}}>
+          <Button component="label" disabled={saving || actualizando || buscando || cargandoXml} startIcon={cargandoXml?<CircularProgress size={15}/>:<FileUp size={16}/>}
+            sx={buttonSx}>{cargandoXml?'Leyendo XML…':'Cargar desde XML'}
+            <input hidden type="file" accept=".xml,application/xml,text/xml" aria-label="Cargar factura desde XML"
+              disabled={saving || actualizando || buscando || cargandoXml} onChange={cargarFacturaXml}/>
+          </Button>
+          <Button onClick={()=>setDocumentos((prev)=>[...prev,emptyDoc()])} startIcon={<Plus size={16} />} sx={buttonSx}>Agregar factura manual</Button>
+        </Box>
       </GreSection>}
       <GreSection icon={<Package size={15} />} title="Ítems de la guía" extra={<Typography sx={{fontSize:12,fontWeight:700,color:palette.accent,whiteSpace:"nowrap"}}>Peso: {pesoTotal} kg</Typography>}>
-        {items.map((item,index)=><Box key={index} sx={{...sectionSx,bgcolor:palette.surfaceAlt}}>
-          <Box sx={gridSx}>
-            {mostrarFacturas && <TextField label={esCompra ? "Factura" : "Factura de sustento (opcional)"} select value={item.doc_item ?? ''} onChange={(e)=>changeItem(index,{doc_item:e.target.value === '' ? '' : Number(e.target.value)})} required={esCompra} size="small">{!esCompra && <MenuItem value="">Sin factura asociada</MenuItem>}{documentos.map((doc,i)=><MenuItem key={i} value={i+1}>{i+1} · {doc.doc_serie}-{doc.doc_numero}</MenuItem>)}</TextField>}
-            <Autocomplete options={catalogos?.productos || []} value={(catalogos?.productos || []).find((p)=>p.id_producto===item.id_producto) || null} onChange={(_,p)=>changeItem(index,{id_producto:p?.id_producto || "",...(p ? {descripcion:p.descripcion || p.nombre,cont_und:p.cont_und || ""} : {})})} getOptionLabel={(p)=>`${p.id_producto} · ${p.nombre}`} isOptionEqualToValue={(a,b)=>a.id_producto===b.id_producto} renderInput={(p)=><TextField {...p} label="Producto del catálogo (opcional)" size="small" />} />
-            <TextField label="Código del proveedor (opcional)" value={item.cod_proveedor || ""} onChange={(e)=>changeItem(index,{cod_proveedor:e.target.value})} size="small" />
-            <TextField label="Descripción" value={item.descripcion} onChange={(e)=>changeItem(index,{descripcion:e.target.value})} required size="small" />
-            <TextField label="Cantidad" type="number" inputProps={{min:0.01,step:0.01}} value={item.cantidad} onChange={(e)=>changeItem(index,{cantidad:e.target.value})} required size="small" />
-            <Autocomplete options={catalogos?.unidades || []} value={(catalogos?.unidades || []).find((u)=>u.codigo===item.cont_und) || null} onChange={(_,u)=>changeItem(index,{cont_und:u?.codigo || ""})} getOptionLabel={(u)=>`${u.codigo} · ${u.descripcion}`} isOptionEqualToValue={(a,b)=>a.codigo===b.codigo} renderInput={(p)=><TextField {...p} label="Unidad" required size="small" />} />
-            <TextField label="Peso del ítem (kg)" type="number" inputProps={{min:0.001,step:0.001}} value={item.peso ?? ""} onChange={(e)=>changeItem(index,{peso:e.target.value})} required size="small" />
-            <Button onClick={()=>setItems((prev)=>prev.filter((_,i)=>i!==index))} startIcon={<Trash2 size={16} />} sx={dangerButtonSx}>Quitar ítem</Button>
-          </Box>
-        </Box>)}
-        <Button onClick={()=>setItems((prev)=>[...prev,emptyItem(esCompra && documentos.length ? 1 : '')])} disabled={!form.guia_motivo_id || (esCompra && !documentos.length)} startIcon={<Plus size={16} />} sx={{...buttonSx,justifySelf:"start"}}>Agregar ítem</Button>
+        <Box sx={{minWidth:0}}><DataTable theme="transportesDark" columns={columnasItems} data={items.map((item,indice)=>({...item,indice}))}
+          keyField="indice" customStyles={greTableStyles} responsive highlightOnHover
+          noDataComponent={<Typography sx={{py:3,fontSize:12,color:palette.muted}}>Agrega los productos que se trasladarán en esta guía.</Typography>}/></Box>
+        {!esCompra && <Button onClick={()=>setItems((prev)=>[...prev,emptyItem()])} disabled={!form.guia_motivo_id} startIcon={<Plus size={16} />} sx={{...buttonSx,justifySelf:"start"}}>Agregar ítem</Button>}
       </GreSection>
-      {input("glosa","Observaciones",{multiline:true,minRows:2})}
+      {input("glosa","Observaciones",{multiline:true,minRows:1})}
     </Box>
     </Box>
     <AdminGreCompraSelector open={selectorAbierto} facturas={resultados} documentos={documentos} unidades={catalogos?.unidades || []}
+      compraXml={compraXml}
       backHost={backHost} idAnfitrion={idAnfitrion} idInvitado={idInvitado} documentoId={documentoId}
-      onClose={()=>setSelectorAbierto(false)} onAccept={agregarProductosFactura}/>
+      onClose={()=>{setSelectorAbierto(false);setCompraXml(null);}} onAccept={agregarProductosFactura}/>
     <Box sx={footerSx}>
-      <Button onClick={onCancel} disabled={saving} startIcon={<X size={16} />} sx={{...buttonSx,minHeight:42}}>Cancelar</Button>
-      <Button type="submit" startIcon={<Save size={16} />} disabled={saving || actualizando || !esquemaDisponible || !form.guia_motivo_id || !catalogos?.motivos?.length || (esCompra && !documentos.length) || !items.length} sx={primaryButtonSx}>{saving ? "Guardando..." : detalle ? `Guardar ${greComprobante(detalle)}` : "Guardar guía de remisión"}</Button>
+      <Button onClick={onCancel} disabled={saving} startIcon={<X size={16} />} sx={{...buttonSx,minHeight:36}}>Cancelar</Button>
+      <Button type="submit" startIcon={<Save size={16} />} disabled={saving || actualizando || Object.values(buscandoDocumentos).some(Boolean) || !form.transp_razon_social || !form.destinatario_razon_social || !esquemaDisponible || !form.guia_motivo_id || !catalogos?.motivos?.length || (esCompra && !documentos.length) || !items.length} sx={primaryButtonSx}>{saving ? "Guardando..." : detalle ? `Guardar ${greComprobante(detalle)}` : "Guardar guía de remisión"}</Button>
     </Box>
   </Box>;
 }

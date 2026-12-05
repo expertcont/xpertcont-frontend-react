@@ -93,3 +93,18 @@ export const actionButtonSx = {
     opacity: 0.6,
   },
 };
+
+// Compact rows only for the available-encomiendas selector.
+export const gremEncomiendaTableStyles = {
+  ...gremTableStyles,
+  rows: {
+    style: {
+      ...gremTableStyles.rows.style,
+      minHeight: "52px",
+      marginBottom: "4px",
+      paddingLeft: "8px",
+      paddingRight: "8px",
+    },
+  },
+  cells: { style: { paddingLeft: "4px", paddingRight: "4px" } },
+};

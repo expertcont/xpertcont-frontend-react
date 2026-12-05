@@ -10,10 +10,13 @@ import useTrCatalogos from "../../common/hooks/useTrCatalogos";
 import useTrOperaciones from "../../common/hooks/useTrOperaciones";
 import GremEditorDialog, { cargarUbigeosGrem } from "./GremEditorDialog";
 import GremList from "./GremList";
+import { useDialog } from "../../../AdminConfirmDialogProvider";
 import { fechaHoyLima } from "./gremUtils";
 
 export default function GremPage({ panoramicMode = false }) {
   const backHost = process.env.BACK_HOST || "https://xpertcont-backend-js-production-50e6.up.railway.app";
+  const { confirmDialog } = useDialog();
+  const [eliminando, setEliminando] = useState(false);
   const params = useParams();
   const navigate = useNavigate();
   const [diaSel, setDiaSel] = useState(() => fechaHoyLima().slice(-2));
@@ -161,6 +164,30 @@ export default function GremPage({ panoramicMode = false }) {
     }
   };
 
+  const eliminarGrem = async (grem) => {
+    if (eliminando || grem.vfirmado) return;
+    const result = await confirmDialog({
+      title: `Eliminar GREM ${grem.serie}-${grem.numero}?`,
+      message: "Solo se permite la ultima guia de la serie que no tenga envio a SUNAT. Se liberaran las encomiendas y se retrocedera el correlativo.",
+      icon: "warning", confirmText: "ELIMINAR", cancelText: "CANCELAR",
+    });
+    if (!result.isConfirmed) return;
+    setEliminando(true);
+    try {
+      const { data } = await axios.delete(`${backHost}/mve_transventa/grem`, { data: {
+        id_anfitrion: params.id_anfitrion, id_invitado: params.id_invitado,
+        documento_id: contabilidadTrabajo, periodo: grem.periodo,
+        serie: grem.serie, numero: grem.numero,
+      } });
+      refrescar();
+      await confirmDialog({ title: "GREM eliminada", message: data.mensaje_usuario,
+        icon: "success", confirmText: "ACEPTAR" });
+    } catch (error) {
+      await confirmDialog({ title: "No se pudo eliminar", icon: "warning", confirmText: "ACEPTAR",
+        message: error.response?.data?.mensaje_usuario || error.message });
+    } finally { setEliminando(false); }
+  };
+
   const abrirNuevaGrem = () => {
     setGremActiva(null);
     setEditorOpen(true);
@@ -221,6 +248,8 @@ export default function GremPage({ panoramicMode = false }) {
           onAgregar={abrirNuevaGrem}
           onEditar={abrirEditarGrem}
           onEnviar={abrirEnvioGrem}
+          onEliminar={eliminarGrem}
+          eliminando={eliminando}
         />
 
         <GremEditorDialog

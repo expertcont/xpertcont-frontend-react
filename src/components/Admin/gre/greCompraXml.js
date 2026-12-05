@@ -11,11 +11,15 @@ function rucParte(root,parte) {
     || texto(hijo(hijo(party,CAC,'PartyTaxScheme'),CBC,'CompanyID'))
     || texto(hijo(accounting,CBC,'CustomerAssignedAccountID'));
 }
-export function leerCompraXml(xml,documento,empresa) {
+function raizFacturaXml(xml) {
   if(typeof xml!=='string' || new Blob([xml]).size>2*1024*1024)throw new Error('El XML debe tener como máximo 2 MB.');
   if(/<!DOCTYPE|<!ENTITY/i.test(xml))throw new Error('El XML contiene declaraciones no admitidas.');
   const parsed=new DOMParser().parseFromString(xml,'application/xml'),root=parsed.documentElement;
   if(parsed.getElementsByTagNameNS('*','parsererror').length || root?.localName!=='Invoice' || root?.namespaceURI!==UBL_INVOICE)throw new Error('El archivo no es una factura XML UBL válida.');
+  return root;
+}
+export function leerCompraXml(xml,documento,empresa) {
+  const root=raizFacturaXml(xml);
   const id=texto(hijo(root,CBC,'ID')),tipo=texto(hijo(root,CBC,'InvoiceTypeCode'));
   const guion=id.lastIndexOf('-'),serie=id.slice(0,guion),correlativo=id.slice(guion+1);
   if(tipo!=='01' || guion<1 || serie.toUpperCase()!==documento.doc_serie.toUpperCase() || numero(correlativo)!==numero(documento.doc_numero)
@@ -30,6 +34,25 @@ export function leerCompraXml(xml,documento,empresa) {
       cantidad:texto(cantidad).replace(/(\.\d*?)0+$/,'$1').replace(/\.$/,''),cantidad_facturada:texto(cantidad),cont_und:cantidad?.getAttribute('unitCode') || '',
       cod_proveedor:texto(hijo(hijo(item,CAC,'SellersItemIdentification'),CBC,'ID')),id_producto:'',peso:''};
   });
+}
+
+export function leerFacturaCompraXml(xml,empresa) {
+  const root=raizFacturaXml(xml),id=texto(hijo(root,CBC,'ID')),guion=id.lastIndexOf('-');
+  const party=hijo(hijo(root,CAC,'AccountingSupplierParty'),CAC,'Party');
+  const documento={origen_dato:'MANUAL',desdeXml:true,doc_cod:'01',prov_tipo_doc:'6',
+    prov_doc:rucParte(root,'AccountingSupplierParty'),
+    prov_razon_social:texto(hijo(hijo(party,CAC,'PartyLegalEntity'),CBC,'RegistrationName'))
+      || texto(hijo(hijo(party,CAC,'PartyName'),CBC,'Name')),
+    doc_serie:id.slice(0,guion),doc_numero:id.slice(guion+1),
+    fecha_emision:texto(hijo(root,CBC,'IssueDate')),moneda:texto(hijo(root,CBC,'DocumentCurrencyCode')),
+    total:texto(hijo(hijo(root,CAC,'LegalMonetaryTotal'),CBC,'PayableAmount')),
+  };
+  if(!/^\d{11}$/.test(documento.prov_doc) || !documento.prov_razon_social
+    || !/^\d{4}-\d{2}-\d{2}$/.test(documento.fecha_emision) || !/^[A-Z]{3}$/.test(documento.moneda)
+    || !/^\d+(?:\.\d+)?$/.test(documento.total)) {
+    throw new Error('El XML debe incluir RUC y nombre del proveedor, fecha de emisión, moneda e importe total.');
+  }
+  return {documento,productos:leerCompraXml(xml,documento,empresa)};
 }
 
 export function prepararProductosCompra(productos,unidades) {

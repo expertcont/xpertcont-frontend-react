@@ -19,7 +19,9 @@ function PortalTokenPanel({statusUrl,generateUrl,onGenerate,disabled=false,revis
   const solicitar=async(url,method,signal)=>{
     const response=await fetch(url,{method,signal,cache:'no-store'});
     const data=await response.json().catch(()=>null);
-    if(!response.ok)throw new Error(data?.message || 'No se pudo consultar la sesión del portal.');
+    if(!response.ok)throw new Error(response.status===404
+      ? 'El backend todavía no tiene disponible la consulta de vigencia del portal. Requiere actualizarse en Railway.'
+      : data?.message || 'No se pudo consultar la sesión del portal.');
     return data;
   };
   cargarRef.current=async()=>{
@@ -52,16 +54,16 @@ function PortalTokenPanel({statusUrl,generateUrl,onGenerate,disabled=false,revis
     finally{generando.current=false;if(!controller.signal.aborted)setBusy(false);}
   };
   const segundos=Math.max(0,Math.ceil(((estado?.limite || 0)-ahora)/1000));
-  const vigente=Boolean(estado?.disponible && segundos>0);
+  const vigente=Boolean(!error && estado?.disponible && segundos>0);
   const tiempo=`${String(Math.floor(segundos/60)).padStart(2,'0')}:${String(segundos%60).padStart(2,'0')}`;
   return <Box component="section" aria-label="Vigencia del token portal" sx={{p:1,border:`1px solid ${palette.borderSoft}`,borderRadius:1,bgcolor:palette.surfaceAlt,display:'grid',gap:0.7,minWidth:0}}>
     <Typography sx={{fontSize:12,fontWeight:800,color:palette.text}}>Sesión del portal SUNAT</Typography>
-    <Typography role="status" sx={{fontSize:12,color:vigente?palette.text:palette.warning}}>{busy?'Obteniendo token portal...':!estado?'Comprobando vigencia...':vigente?`Token portal vigente · Tiempo restante ${tiempo}`:estado.estado==='VENCIDO' || estado.disponible?'Token portal vencido. Genera una nueva sesión.':'No hay un token portal vigente disponible. Genera uno para descargar XML.'}</Typography>
+    <Typography role="status" sx={{fontSize:12,color:vigente?palette.text:palette.warning}}>{busy?'Obteniendo token portal...':error?'No se pudo verificar la vigencia de la sesión.':!estado?'Comprobando vigencia...':vigente?`Token portal vigente · Tiempo restante ${tiempo}`:estado.estado==='VENCIDO' || estado.disponible?'Token portal vencido. Genera una nueva sesión.':'No hay un token portal vigente disponible. Genera uno para descargar XML.'}</Typography>
     {vigente && <Typography sx={{fontSize:11,color:palette.muted}}>Empresa {estado.documento_id} · Vence: {new Date(estado.expira_en).toLocaleString('es-PE',{timeZone:'America/Lima'})} (Lima).</Typography>}
+    {vigente && segundos<=300 && <Alert severity="warning">La sesión vencerá en menos de 5 minutos. Podrás generar un nuevo token cuando venza.</Alert>}
     {error && <Alert severity="error">{error}</Alert>}
     <Box sx={{display:'flex',gap:1,flexWrap:'wrap'}}>
-      <Button type="button" size="small" variant={vigente?'outlined':'contained'} disabled={disabled || busy || vigente || !estado || (!generateUrl && !onGenerate)} onClick={generar} startIcon={busy?<CircularProgress size={14}/>:null} sx={{textTransform:'none',fontWeight:800}}>{vigente?'Token portal vigente':estado?.estado==='VENCIDO' || estado?.disponible?'Generar nuevo token portal':'Generar token portal'}</Button>
-      <Button type="button" size="small" disabled={busy} onClick={()=>cargarRef.current()} sx={{textTransform:'none'}}>Actualizar vigencia</Button>
+      <Button type="button" size="small" variant={vigente?'outlined':'contained'} disabled={disabled || busy || Boolean(error) || vigente || !estado || (!generateUrl && !onGenerate)} onClick={generar} startIcon={busy?<CircularProgress size={14}/>:null} sx={{textTransform:'none',fontWeight:800}}>{vigente?'Token portal vigente':estado?.estado==='VENCIDO' || estado?.disponible?'Generar nuevo token portal':'Generar token portal'}</Button>
     </Box>
   </Box>;
 }
